@@ -123,6 +123,8 @@ test("loopback bridge exposes the official health, recovery, opening, State and 
     }).then((r) => r.json());
     assert.equal(receipt.valid, true);
     assert.equal(receipt.txid, "receipt-tx");
+    assert.equal(receipt.canonical, true);
+    assert.equal(receipt.block_hash, "receipt-block-hash");
 
     assert.ok(calls.includes("paranoid_getNodeStatus"));
     assert.ok(calls.includes("paranoid_createObject"));
@@ -170,6 +172,7 @@ test("loopback bridge exposes the official health, recovery, opening, State and 
     assert.equal(importedWithCall.receiptImported, true);
 
     assert.ok(calls.includes("paranoid_verifyObjectReceipt"));
+    assert.ok(calls.includes("paranoid_getBlockHash"));
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
