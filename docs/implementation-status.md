@@ -1,19 +1,30 @@
 # Implementation and verification status
 
-This file is intentionally conservative. A feature is not marked complete merely because the interface exists.
+This status table distinguishes source implementation, automated test coverage, and environment-backed integration.
 
-| Capability | Current status | Evidence required before claiming complete |
+| Capability | Current status | Evidence / remaining check |
 | --- | --- | --- |
-| Responsive React workspace | Implemented in source | CI build and browser checks at desktop and 360px |
-| Local timelocked-vault parameter draft | Implemented | Unit tests and browser workflow |
-| Canonical public-input fingerprint | Implemented | Determinism tests; not a contract commitment |
-| Candidate opening reconstruction | Not implemented | Official constructor integration and constrained recovery tests |
-| Parano1d commitment verification | Not implemented | Known-good and deliberately incorrect opening test vectors |
-| Live funded-instance discovery | Not implemented | Synced private node integration and multiple-instance fixture |
-| Receipt verification | Not implemented | Official receipt verifier and tampering tests |
-| Official wallet file import | Not implemented | Export from Relatch imported by official wallet |
-| Node bridge | Not implemented | Authenticated, method-allowlisted bridge with security tests |
+| Responsive React workspace | Implemented in source | GitHub Actions TypeScript check and production build pass; device/browser visual QA remains |
+| Local timelocked-vault parameter draft | Implemented | 7 application unit tests pass |
+| Canonical public-input fingerprint | Implemented | Deterministic SHA-256 over public input; explicitly not a contract commitment |
+| Bounded candidate reconstruction | Implemented in source | Calls official `paranoid_createObject` constructor for each supplied candidate and matches the returned canonical address; requires live-node integration test |
+| Official opening ABI validation | Implemented in source | Uses `kind: "custom"` through the node constructor; requires known-good and deliberately malformed integration vectors |
+| Live funded-instance discovery | Implemented in source | Uses `paranoid_getObjectInstances` only after explicit node sync status; live node fixture still required |
+| Contract receipt verification | Implemented in source | Uses `paranoid_verifyObjectReceipt`; known-valid, tampered, and non-canonical receipt fixtures still required |
+| Official wallet shared-file import | Not implemented | Exact official file import/export compatibility requires GUI wallet end-to-end test |
+| Local RPC bridge security | Implemented in source | Loopback-only server, RPC host restriction, allowlisted methods, CORS allowlist, request bounds; 5 bridge unit tests pass |
+| Live Parano1d node integration | Not yet independently verified | Requires the bridge and a v2.1+ node on the same runtime with owner-scope local RPC |
 
-## Current safe behavior
+## What this build can do
 
-The UI can prepare a local public-parameter draft, fingerprint its canonical input, export that draft, and check hexadecimal syntax. It does not reconstruct opening bytes, match an on-chain commitment, query a node, verify receipts, or produce an official wallet import file.
+The application can prepare local public-parameter drafts, search a user-specified bounded range by invoking the official node constructor, validate an existing 699-byte opening with the official ABI, query exact matching State instances from a synced node, and verify a supplied contract receipt with the official verifier.
+
+It never broadcasts, funds, calls, or mutates a wallet. It does not claim that an address match is funded, that a receipt's output remains unspent, or that the official GUI wallet accepts a file exported by Relatch.
+
+## Important limits
+
+- Recovery requires the target contract address and bounded parameter ranges. It is not arbitrary preimage recovery.
+- The search cap is 128 candidate combinations per request.
+- Live State and canonical receipt verification require a node reporting `synced: true`.
+- A valid opening is public contract terms, not spending authority.
+- Official wallet file compatibility remains unverified until tested in the official wallet.
