@@ -280,10 +280,10 @@ function App() {
       ))}
       <div className="sidebar-bottom">
         <div className="connection-card">
-          <div className="connection-title"><span className="pulse-dot" /> Node connection</div>
-          <strong>Not connected</strong>
-          <p>Live network verification is unavailable until a private node bridge is configured.</p>
-          <button className="connection-link" onClick={() => go("settings")}>Configure connection <ArrowRight size={13} /></button>
+          <div className="connection-title"><span className={bridgeConnected ? "online-dot" : "pulse-dot"} /> Node connection</div>
+          <strong>{bridgeConnected ? "Node connected" : "Not connected"}</strong>
+          <p>{bridgeConnected ? `ABI ${bridgeHealth?.node?.abiVersion ?? "—"} · ${bridgeHealth?.node?.runtimeAvailable ? "runtime available" : "runtime unavailable"}` : "Live network access needs the private local bridge."}</p>
+          <button className="connection-link" onClick={refreshNode}>{bridgeBusy ? "Checking…" : "Refresh node status"} <RefreshCw size={13} /></button>
         </div>
         <div className="sidebar-foot"><Shield size={14} /> Local-first by design <span>v0.1</span></div>
       </div>
@@ -301,7 +301,7 @@ function App() {
             <div className="breadcrumbs"><span>Relatch</span><ChevronRight size={14} /><strong>{current.label}</strong></div>
           </div>
           <div className="topbar-right">
-            <div className="network-pill"><span className="offline-dot" /> Node offline</div>
+            <div className={`network-pill ${bridgeConnected ? "network-online" : ""}`}><span className={bridgeConnected ? "online-dot" : "offline-dot"} /> {bridgeConnected ? "Node connected" : "Node offline"}</div>
             <div className="avatar">G</div>
           </div>
         </header>
@@ -331,11 +331,11 @@ function App() {
                 <WorkflowStep number="03" title="Carry" desc="Export compatible openings and receipts only after format validation." icon={ArrowLeftRight} last />
               </div>
               <div className="panel status-panel">
-                <div className="panel-head"><div><span className="section-kicker">SYSTEM STATUS</span><h3>Trust, not assumptions</h3></div><span className="status-indicator"><span /> OFFLINE</span></div>
+                <div className="panel-head"><div><span className="section-kicker">SYSTEM STATUS</span><h3>Trust, not assumptions</h3></div><span className={`status-indicator ${bridgeConnected ? "is-online" : ""}`}><span /> {bridgeConnected ? "CONNECTED" : "OFFLINE"}</span></div>
                 <StatusLine label="Browser workspace" value="Ready" good />
                 <StatusLine label="Recovery model" value="Input draft only" />
-                <StatusLine label="Protocol constructor" value="Not integrated" />
-                <StatusLine label="Parano1d node" value="Not connected" />
+                <StatusLine label="Protocol constructor" value={bridgeConnected ? "Official RPC available" : "Waiting for local node"} good={bridgeConnected} />
+                <StatusLine label="Parano1d node" value={bridgeConnected ? `Connected · height ${bridgeHealth?.node?.chainHeight}` : "Not connected"} good={bridgeConnected} />
                 <StatusLine label="Official wallet import" value="Not validated" />
                 <div className="status-note"><CircleAlert size={15} /> No chain or wallet claims are made until verified.</div>
               </div>
@@ -352,23 +352,37 @@ function App() {
                 <div className="panel-head"><div><span className="section-kicker">STEP 01 / PARAMETERS</span><h3>Contract details</h3></div><span className="mini-tag">LOCAL ONLY</span></div>
                 <label className="field-label">Contract template <span>SUPPORTED</span></label>
                 <div className="template-card selected"><div className="template-icon"><LockKeyhole size={18} /></div><div><strong>Timelocked vault</strong><span>Owner · Unlock height · Maximum fee</span></div><Check size={17} className="selected-check" /></div>
-                <div className="field-block"><label htmlFor="owner">Known public owner address</label><input id="owner" value={owner} onChange={(e) => setOwner(e.target.value)} placeholder="Paste the public owner address" autoComplete="off" spellCheck={false} /><small>Public contract parameter only. Never enter a private key or seed phrase.</small></div>
+                <div className="field-block"><label htmlFor="owner">Known public owner address</label><input id="owner" value={owner} onChange={(e) => setOwner(e.target.value)} placeholder="o1…" autoComplete="off" spellCheck={false} /><small>Public contract parameter only. Never enter a private key or seed phrase.</small></div>
+                <div className="field-block"><label htmlFor="target">Target contract address <span>REQUIRED FOR NODE SEARCH</span></label><input id="target" value={targetAddress} onChange={(e) => setTargetAddress(e.target.value)} placeholder="o1… address derived from the original terms" autoComplete="off" spellCheck={false} /></div>
                 <div className="field-row">
-                  <div className="field-block"><label htmlFor="unlock">Unlock height</label><input id="unlock" inputMode="numeric" type="number" min="1" step="1" value={unlockHeight} onChange={(e) => setUnlockHeight(e.target.value)} placeholder="e.g. 446900" /></div>
-                  <div className="field-block"><label htmlFor="fee">Maximum fee</label><input id="fee" inputMode="numeric" type="number" min="0" step="1" value={maxFee} onChange={(e) => setMaxFee(e.target.value)} placeholder="e.g. 250" /></div>
+                  <div className="field-block"><label htmlFor="unlock">Unlock height · from</label><input id="unlock" inputMode="numeric" type="text" value={unlockHeight} onChange={(e) => setUnlockHeight(e.target.value)} placeholder="e.g. 446900" /></div>
+                  <div className="field-block"><label htmlFor="unlock-to">Unlock height · to</label><input id="unlock-to" inputMode="numeric" type="text" value={unlockHeightTo} onChange={(e) => setUnlockHeightTo(e.target.value)} placeholder={unlockHeight || "same as from"} /></div>
+                </div>
+                <div className="field-row">
+                  <div className="field-block"><label htmlFor="fee">Maximum fee · from (μNOID)</label><input id="fee" inputMode="numeric" type="text" value={maxFee} onChange={(e) => setMaxFee(e.target.value)} placeholder="e.g. 250" /></div>
+                  <div className="field-block"><label htmlFor="fee-to">Maximum fee · to (μNOID)</label><input id="fee-to" inputMode="numeric" type="text" value={maxFeeTo} onChange={(e) => setMaxFeeTo(e.target.value)} placeholder={maxFee || "same as from"} /></div>
                 </div>
                 {errors.length > 0 && <div className="error-box">{errors.map((error) => <div key={error}><CircleAlert size={14} />{error}</div>)}</div>}
-                <div className="form-footer"><span><Shield size={14} /> Inputs stay in this browser session</span><button className="btn-primary" onClick={prepareCandidate}>Prepare draft <ArrowRight size={15} /></button></div>
+                <div className="form-footer"><span><Shield size={14} /> No secrets · maximum 128 candidates</span><div className="form-actions"><button className="btn-secondary" onClick={prepareCandidate}>Local draft</button><button className="btn-primary" onClick={searchOnNode} disabled={bridgeBusy || !bridgeConnected}>{bridgeBusy ? "Searching…" : "Search with node"} <ArrowRight size={15} /></button></div></div>
               </div>
               <div className="panel guide-panel">
-                <div className="guide-symbol"><Search size={21} /></div><span className="section-kicker">WHAT HAPPENS NEXT</span><h3>Bounded means<br />no blind guessing.</h3><p>Relatch uses only parameters you can support. The official Parano1d constructor must be integrated before candidate openings can be derived or commitment-matched.</p>
+                <div className="guide-symbol"><Search size={21} /></div><span className="section-kicker">WHAT HAPPENS NEXT</span><h3>Bounded means<br />no blind guessing.</h3><p>Relatch uses only parameters you can support. When connected, the local node runs its official constructor for each bounded parameter combination and compares the derived address.</p>
                 <div className="guide-list"><div><span>01</span> Validate known public values</div><div><span>02</span> Prepare a traceable local draft</div><div><span>03</span> Connect the official protocol engine</div></div>
-                <div className="warning-note"><CircleAlert size={15} /> This build does not yet reconstruct opening bytes or identify funded instances.</div>
+                <div className="warning-note"><CircleAlert size={15} /> The node derives candidate opening bytes locally. Matching an address is separate from checking live funded instances.</div>
               </div>
             </div>
+            {searchResult && <div className="panel candidate-panel">
+              <div className="candidate-top"><div><span className="section-kicker">OFFICIAL CONSTRUCTOR SEARCH</span><h3>{searchResult.matches.length ? "Address match found" : "No match inside these bounds"}</h3></div><span className={searchResult.matches.length ? "match-badge" : "draft-badge"}><span /> {searchResult.matches.length ? "MATCH · CHECK STATE" : "BOUNDED SEARCH"}</span></div>
+              <div className="candidate-fields"><div><span>TARGET ADDRESS</span><strong>{targetAddress}</strong></div><div><span>CANDIDATES CHECKED</span><strong>{searchResult.checkedCandidates}</strong></div><div><span>ADDRESS MATCHES</span><strong>{searchResult.matches.length}</strong></div></div>
+              <p className="result-note">{searchResult.note}</p>
+              {searchResult.matches.map((match, index) => <div className="match-row" key={match.address + index}><div><span>DERIVED OPENING</span><strong>{match.address}</strong><code>{match.opening_hex.slice(0, 44)}…</code></div><button className="btn-secondary" onClick={() => { setOpeningHex(match.opening_hex); go("proof"); }}>Inspect proof <ArrowRight size={14} /></button></div>)}
+              {searchResult.matches.length > 0 && <div className="candidate-bottom"><p>Address equality is the official constructor match. It does not establish that any instance is currently funded.</p><button className="btn-primary" onClick={inspectInstances} disabled={bridgeBusy}>{bridgeBusy ? "Querying…" : "Find funded instances"} <ArrowRight size={14} /></button></div>}
+              {instanceError && <div className="error-box"><div><CircleAlert size={14} />{instanceError}</div></div>}
+              {instanceResult && <div className="instance-results"><div className="instance-header"><strong>Live State snapshot</strong><span>Height {String(instanceResult.height)}</span></div>{instanceResult.slots.length === 0 ? <p className="result-note">No instances returned for this opening at the observed tip.</p> : instanceResult.slots.map((slot) => <div className="instance-row" key={slot.slot_index}><span>Slot {slot.slot_index}</span><strong>{slot.empty ? "Empty" : `${String(slot.value)} μNOID`}</strong><code>Creation ID: {String(slot.creation_id)}</code></div>)}<small>Tip hash: {instanceResult.tip_hash}</small></div>}
+            </div>}
             {candidate && <div className="panel candidate-panel">
               <div className="candidate-top"><div><span className="section-kicker">LOCAL RESULT</span><h3>Parameter draft prepared</h3></div><span className="draft-badge"><span /> DRAFT · UNVERIFIED</span></div>
-              <div className="candidate-fields"><div><span>OWNER</span><strong>{candidate.input.owner}</strong></div><div><span>UNLOCK HEIGHT</span><strong>{candidate.input.unlockHeight.toLocaleString()}</strong></div><div><span>MAXIMUM FEE</span><strong>{candidate.input.maxFee.toLocaleString()}</strong></div></div>
+              <div className="candidate-fields"><div><span>OWNER</span><strong>{candidate.input.owner}</strong></div><div><span>UNLOCK HEIGHT</span><strong>{formatDecimal(candidate.input.unlockHeight)}</strong></div><div><span>MAXIMUM FEE</span><strong>{formatDecimal(candidate.input.maxFee)}</strong></div></div>
               <div className="fingerprint-row"><div><span>LOCAL INPUT FINGERPRINT <i>Not a contract commitment</i></span><code>{candidateFingerprint}</code></div><button className="btn-secondary" onClick={copyFingerprint}>{copied ? <Check size={14} /> : <Copy size={14} />}{copied ? "Copied" : "Copy"}</button></div>
               <div className="candidate-bottom"><p>{candidate.notice}</p><button className="btn-secondary" onClick={exportCandidate}><ArrowDownToLine size={14} /> Export draft</button></div>
             </div>}
