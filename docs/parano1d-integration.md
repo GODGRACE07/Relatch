@@ -19,6 +19,18 @@ Use the official Parano1d v2.1-compatible node and documented RPC methods. Relev
 
 Confirm method names, argument shapes, protocol version, and response fields against the installed node's official API before enabling production calls.
 
+## Additional read-only bridge routes
+
+The bridge exposes these routes in addition to the original vault recovery flow:
+
+- `POST /api/object/restore`: calls `paranoid_walletGetObjectOpening` for an opening already retained by this local wallet. It cannot recover arbitrary unknown preimages from a contract address.
+- `POST /api/object/status`: calls `paranoid_getObjectStatus` for one slot and exact opening.
+- `POST /api/object/states`: pages the local wallet's known State journal with `paranoid_walletListObjectStates`.
+- `POST /api/object/activity`: pages locally retained contract-call receipts with `paranoid_walletListObjectReceipts`.
+- `POST /api/verify/payment-receipt`: verifies ordinary payment receipts through `paranoid_verifyReceipt`, separately from contract-call receipts. A positive receipt still requires checking the authenticated output owner and amount against the expected deposit.
+
+The State, activity and receipt routes require `synced=true`. Cursor pagination is bounded. The UI includes local-wallet restore and ordinary payment receipt verification; State/activity journal APIs are available for the next dedicated UI workflow.
+
 ## Contract behavior
 
 The first supported template is `timelocked_vault`. Its public opening parameters include owner, unlock height, and maximum fee. The official constructor must be the source of truth for encoding and commitment verification.
