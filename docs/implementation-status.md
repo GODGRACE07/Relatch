@@ -1,49 +1,47 @@
 # Implementation and verification status
 
-This status table distinguishes source implementation, automated test coverage, and environment-backed integration.
+This document separates implemented source, automated test evidence, and tests that still require the user's local Parano1d node or browser.
 
 | Capability | Current status | Evidence / remaining check |
 | --- | --- | --- |
-| Responsive React workspace | Implemented in source | GitHub Actions dependency audit, TypeScript, tests, production build and Windows PowerShell 5.1 script parsing pass; live app visual QA remains |
-| Local timelocked-vault parameter draft | Implemented | 7 application unit tests pass |
-| Canonical public-input fingerprint | Implemented | Deterministic SHA-256 over public input; explicitly not a contract commitment |
-| Bounded candidate reconstruction | Implemented for all six official ABI 3 templates | The original timelocked-vault path passed on the user's synced MAINNET node. All six template constructor routes now have bounded API/UI support and mocked constructor/lossless-u64 coverage; live-node fixtures for the five newly added workflows remain pending |
-| Official opening ABI validation | Implemented; live-node path passed | The local node accepted the exact 699-byte opening and returned the same canonical address; malformed-opening live vectors remain useful additional coverage |
-| Live funded-instance discovery | Implemented; live State path passed, funded fixture pending | The synced MAINNET node queried the test opening at height 447989 and returned zero slots, as expected for the deliberately unfunded test definition; actual funded-deposit enumeration remains unverified |
-| Contract receipt verification | Implemented in source | Uses `paranoid_verifyObjectReceipt`; contract-call receipt fixture coverage remains required |
-| Ordinary payment receipt verification | Implemented in bridge API | Uses `paranoid_verifyReceipt` and requires `merkle_valid`, `canonical`, and `confirmed` to all be true; output ownership and amount must still be checked by the caller |
-| Locally retained opening restore | Implemented in bridge API | Uses `paranoid_walletGetObjectOpening`; deliberately does not claim arbitrary address-to-preimage recovery |
-| Individual slot status | Implemented in bridge API | Uses `paranoid_getObjectStatus` against a synced node and exact opening/slot |
-| Locally known State journal | Implemented in bridge API | Uses `paranoid_walletListObjectStates`, exclusive root cursor and bounded pagination |
-| Locally retained contract activity | Implemented in bridge API | Uses `paranoid_walletListObjectReceipts`, exclusive cursor and canonicality field |
-| Protocol capability discovery | Implemented in health response | Exposes activation metadata, runtime, ABI, instruction/register counts and contract classes returned by the installed node |
-| Official Parano1d shared-file v1 export | Implemented; GUI acceptance user-confirmed | Shared-file v1 preview passed against the local node; the user confirmed the official F7 GUI accepted the exported file and listed it under MY CONTRACTS on 2027-01-01 |
-| Shared-file preview and local node import | Implemented; live watch-only import passed | Official `custom` constructor and `paranoid_walletWatchObject` succeeded against the user's local MAINNET node; optional call-receipt retention remains unexercised by this no-receipt fixture |
-| Funding-receipt attachment in shared files | Not supported yet | Current import accepts only `proof.kind = "call"`; funding proofs require ordinary payment receipt verification and recipient binding |
-| Local RPC bridge security | Implemented in source | Loopback-only RPC, fixed local browser origins, method allowlist, request bounds, selected-chain receipt anchoring; 9 bridge tests pass before the latest API expansion; the expanded bridge test suite is pending CI (16 previously verified automated tests total) |
-| Live Parano1d node integration harness | Passed on user's Windows machine | `npm run integration:node` passed against a synced ABI 3 MAINNET node at height 447989: constructor, exact bounded reconstruction, opening validation, State query, shared-file preview and watch-only import all passed |
-| Official GUI wallet acceptance | User-confirmed pass | User reported that the official GUI accepted the generated JSON and listed it under MY CONTRACTS; this is user-confirmed rather than independently screen-recorded evidence |
+| Responsive React workspace | Implemented | CI verifies TypeScript, tests and production build. Actual desktop/mobile visual QA remains. |
+| Timelocked-vault and refundable-payment recovery | Implemented | Dedicated bounded API/UI paths; the original timelocked-vault path passed the user's mainnet integration. |
+| All six official ABI 3 template recovery | Implemented in API and UI | Generic bounded constructor route supports timelocked_vault, refundable_payment, allowance_wallet, period_budget_wallet, recurring_payment, and tranche_vesting. Mocked constructor tests for all six passed in CI #127 and #128. Extended live-node checks are in the integration harness but have not yet been run by the user. |
+| Lossless u64 reconstruction | Implemented | Constructor numeric fields are passed as lossless integers. Automated tests cover values above JavaScript's safe integer range. |
+| Opening ABI validation | Implemented; original live path passed | Official local constructor accepted the exact 699-byte opening and returned the same canonical address. |
+| Live funded-instance discovery | Implemented; funded fixture pending | Live State lookup passed for the original deliberately unfunded test opening and returned zero slots as expected. A funded fixture has not been verified. |
+| Individual slot status | Implemented in UI and bridge API | Activity workspace calls paranoid_getObjectStatus; extended live-node probe checks the route. The new probe has not yet been run by the user. |
+| Locally known State journal | Implemented in UI and bridge API | Activity workspace displays bounded pages from paranoid_walletListObjectStates. New live-node check is pending. |
+| Locally retained contract activity | Implemented in UI and bridge API | Activity workspace displays bounded pages from paranoid_walletListObjectReceipts, including canonicality evidence. New live-node check is pending. |
+| Local-wallet opening restore | Implemented in Proof UI and bridge API | Uses paranoid_walletGetObjectOpening for terms already retained by the local wallet. It cannot recover arbitrary unknown preimages from an address. |
+| Contract-call receipt verification | Implemented in Proof UI and bridge API | Uses paranoid_verifyObjectReceipt and anchors verification to the selected chain tip with reorg detection. A positive live call-receipt fixture is still pending. |
+| Ordinary payment receipt verification | Implemented in Proof UI and bridge API | Uses paranoid_verifyReceipt; requires Merkle validity, canonical inclusion, confirmation, and an exact authenticated output match for the supplied contract address and amount. A positive live funded-payment fixture is still pending. |
+| Shared-file v1 export, preview and watch-only import | Implemented; live preview/import passed | The user confirmed that the official F7 GUI accepted the exported v1 file and listed it under MY CONTRACTS on 2027-01-01. This remains user-confirmed evidence. |
+| Shared-file attached contract-call receipt | Implemented in source | Receipt must verify and bind the exact original or successor opening. A positive attached-call-receipt fixture remains pending. |
+| Shared-file funding receipt attachment | Not supported | Ordinary funding receipts are verified through the separate payment-receipt workflow. The shared file currently accepts contract-call receipts only. |
+| Local RPC bridge security | Implemented in source | Node RPC is loopback-only; bridge host binding and allowed origins are constrained; request bodies, methods, ranges and receipt sizes are bounded. Private-network CORS preflight support was added; latest CI verification is pending. |
+| Cloudflare Pages frontend configuration | Implemented, not deployed | Static frontend build and Wrangler Pages configuration are present. The local bridge and Parano1d node remain on the user's computer and are never deployed. Hosted-to-loopback browser permission behavior still needs a real browser test. |
 
-## What this build can do
+## What Relatch currently does
 
-The application can prepare local public-parameter drafts, search a user-specified bounded timelocked-vault and refundable-payment ranges by invoking the official node constructor, validate an existing 699-byte opening with the official ABI, query exact matching State instances and individual slots from a synced node, restore openings retained by the local wallet, read locally retained contract State/activity journals, verify contract-call receipts anchored to the selected chain, verify ordinary payment receipts with separate canonical/confirmation checks and exact expected-output binding, and export/import the Parano1d shared contract JSON shape. A separate live-node command exercises these paths against the local node. The local import path uses the node's watch API and can retain a verified call receipt.
+Relatch prepares public-parameter drafts; reconstructs candidate openings for all six official ABI 3 templates through the official Parano1d constructor; accepts only exact address matches; validates 699-byte openings; queries current State and individual slots; reads locally retained State and activity journals; restores openings already retained by the local wallet; verifies contract-call and ordinary payment receipts separately; and exports, previews and imports the official shared contract v1 format.
 
-It never broadcasts, funds, calls, or mutates a wallet. It does not claim that an address match is funded, that a receipt's output remains unspent, or that the official GUI wallet accepts a file exported by Relatch.
+The six-template search accepts fixed public parameters and explicit numeric ranges, with a maximum of 128 candidate combinations per request. Unknown fixed terms are not guessed. All u64 constructor values are preserved losslessly.
 
-## Important limits
+Relatch does not broadcast transactions, fund contracts, call or close contracts, mutate wallet balances, collect private keys, or request seed phrases. A matching opening is not proof of a funded instance. A receipt is not proof that an output remains unspent.
 
-- Recovery requires the target contract address and bounded parameter ranges. It is not arbitrary preimage recovery.
-- The search cap is 128 candidate combinations per request.
-- Live State and canonical receipt verification require a node reporting `synced: true`.
-- A valid opening is public contract terms, not spending authority.
-- The live-node probe was run successfully on the user's Windows machine on 2027-01-01 against MAINNET, ABI 3, synced at height 447989. It created an unfunded test definition, queried State (zero slots expected), previewed the official shared file, and successfully added the public opening to the local watch-only list. It never submitted a transaction.
-- The shared-file shape was accepted in the official F7 GUI according to the user's confirmation; retain this as user-confirmed acceptance evidence.
-- Shared-file call receipts are supported. Shared-file funding receipts are rejected explicitly in this version.
+## Previously completed real-node milestone
 
+On 2027-01-01, the user's Windows machine passed the original eight-check integration against a synchronized Parano1d MAINNET node using ABI 3 at height 447989. The original checks covered node health, official timelocked-vault construction, exact bounded reconstruction, opening validation, live State query, shared-file preview, local watch-only import and user-confirmed official GUI acceptance.
 
-## API expansion (2027-01-01)
+That original test contract was deliberately unfunded. Its zero-slot State result was expected. The test did not prove recovery of a funded contract or a real deposit.
 
-The local bridge now also exposes bounded constructor search for all six official ABI 3 templates alongside the original dedicated vault and refundable-payment routes. It also exposes read-only routes for `walletGetObjectOpening`, `getObjectStatus`, `walletListObjectStates`, `walletListObjectReceipts` and ordinary payment `verifyReceipt`. All State and receipt routes require `synced=true`; receipt verification preserves the protocol's distinct ordinary-payment and contract-call formats. The health response now exposes installed protocol activation metadata and class limits. These additions are API-level capabilities; the UI now exposes the generic six-template recovery panel and local State/activity journals. Per-slot status remains API-only.
+The live-node integration harness has since been extended to test all six template constructors, exact bounded reconstruction, individual slot status and local State/activity journals. Those new checks are automated in the script but still require one new run against the user's local node. The original eight-check milestone remains complete and is not being reset.
 
+## Remaining release checks
 
-## Latest GitHub verification\n\nThe six-template API and mocked constructor tests passed in CI runs #127 and #128. The newer UI, Activity journal and documentation changes are running through CI; do not treat them as passed until the corresponding latest run completes successfully.\n
+1. Latest GitHub Actions run must pass after the recent local-bridge and Cloudflare configuration changes.
+2. Run the extended npm run integration:node once against the synchronized local node. This tests the new constructor and local-journal paths without funding or spending.
+3. Complete real browser visual QA on desktop and mobile.
+4. If using Cloudflare Pages, deploy the static frontend and test whether the browser permits the hosted origin to reach the local loopback bridge. The fully local npm run start workflow remains the reference path.
+5. A positive funded-instance and payment-receipt fixture would strengthen evidence, but it must use a deliberately funded test contract and must not risk the user's funds.
