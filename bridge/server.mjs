@@ -133,6 +133,39 @@ function assertHex(value, field, exactLength = null, maxLength = 2_221_248) {
   return hex.toLowerCase();
 }
 
+export function validateSharedContractFile(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("A Parano1d shared contract JSON object is required.");
+  }
+  if (value.format !== "parano1d-contract" || value.version !== 1) {
+    throw new Error("Unsupported Parano1d shared contract format or version.");
+  }
+  if (typeof value.name !== "string" || value.name.length > 80 || /[\\u0000-\\u001f\\u007f]/.test(value.name)) {
+    throw new Error("The shared contract name is invalid or too long.");
+  }
+  const openingHex = assertHex(value.opening_hex, "opening_hex", 1398, 1398);
+  let proof = null;
+  if (value.proof !== null && value.proof !== undefined) {
+    if (!value.proof || typeof value.proof !== "object" || Array.isArray(value.proof)) {
+      throw new Error("The shared contract proof field is invalid.");
+    }
+    if (value.proof.kind !== "call") {
+      throw new Error("This Relatch build imports contract-call receipts only. Funding receipts use the separate ordinary payment receipt format.");
+    }
+    proof = {
+      kind: "call",
+      receipt_hex: assertHex(value.proof.receipt_hex, "proof.receipt_hex", null, MAX_RECEIPT_HEX),
+    };
+  }
+  return {
+    format: "parano1d-contract",
+    version: 1,
+    name: value.name,
+    opening_hex: openingHex,
+    proof,
+  };
+}
+
 export function createBridgeServer({
   rpcUrl = DEFAULT_RPC_URL,
   allowedOrigins = DEFAULT_ORIGINS,
@@ -172,6 +205,28 @@ export function createBridgeServer({
     } finally {
       clearTimeout(timeout);
     }
+  }
+
+  async function inspectSharedContract(value) {
+    const file = validateSharedContractFile(value);
+    const info = await rpcCall("paranoid_createObject", [{
+      kind: "custom",
+      opening_hex: file.opening_hex,
+    }]);
+    if (info?.opening_hex?.toLowerCase() !== file.opening_hex) {
+      throw new Error("The local Parano1d constructor did not return the same canonical opening.");
+    }
+    let receipt = null;
+    if (file.proof?.kind === "call") {
+      receipt = await rpcCall("paranoid_verifyObjectReceipt", [file.proof.receipt_hex]);
+      if (receipt?.valid !== true) throw new Error("The attached contract-call receipt did not verify.");
+      const bindsOriginal = receipt.original?.opening_hex?.toLowerCase() === file.opening_hex;
+      const bindsSuccessor = receipt.successor?.opening_hex?.toLowerCase() === file.opening_hex;
+      if (!bindsOriginal && !bindsSuccessor) {
+        throw new Error("The attached receipt does not establish the exact opening in this shared file.");
+      }
+    }
+    return { file, info, receipt };
   }
 
   async function requireSyncedNode() {
@@ -295,6 +350,52 @@ export function createBridgeServer({
           codeId: result.code_id ?? null,
           state: result.state ?? null,
           note: "The installed Parano1d constructor accepted this exact 699-byte opening. This is not a funded-state or receipt check.",
+        }, origin);
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/carry/inspect") {
+        const value = await readJson(request, 5 * 1024 * 1024);
+        const inspected = await inspectSharedContract(value);
+        return sendJson(response, 200, {
+          valid: true,
+          name: inspected.file.name,
+          format: inspected.file.format,
+          version: inspected.file.version,
+          address: inspected.info.address,
+          openingHex: inspected.info.opening_hex,
+          abiVersion: inspected.info.abi_version ?? null,
+          hasCallReceipt: Boolean(inspected.receipt),
+          receipt: inspected.receipt ? {
+            txid: inspected.receipt.txid ?? null,
+            height: inspected.receipt.height ?? null,
+            authority: inspected.receipt.authority ?? null,
+            terminal: inspected.receipt.terminal ?? null,
+          } : null,
+          note: "Shared contract terms were accepted by the local Parano1d constructor. No local watch record has been created yet.",
+        }, origin);
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/carry/import") {
+        const value = await readJson(request, 5 * 1024 * 1024);
+        const inspected = await inspectSharedContract(value);
+        if (inspected.file.proof?.kind === "call") {
+          const retained = await rpcCall("paranoid_walletImportObjectReceipt", [
+            inspected.file.proof.receipt_hex,
+            inspected.file.opening_hex,
+          ]);
+          if (retained?.valid !== true) throw new Error("The node did not retain the attached contract-call receipt.");
+        }
+        const watched = await rpcCall("paranoid_walletWatchObject", [inspected.file.opening_hex]);
+        if (watched?.opening_hex?.toLowerCase() !== inspected.file.opening_hex) {
+          throw new Error("The node did not retain the requested contract opening.");
+        }
+        return sendJson(response, 200, {
+          imported: true,
+          name: inspected.file.name,
+          address: watched.address,
+          abiVersion: watched.abi_version ?? null,
+          receiptImported: Boolean(inspected.file.proof),
+          note: "The public contract terms were added to the local node's watched contract library. This does not create spending authority.",
         }, origin);
       }
 
