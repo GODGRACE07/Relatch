@@ -60,7 +60,7 @@ function parseSharedContractFile(raw: string): Parano1dSharedContractFile {
   if (candidate.format !== "parano1d-contract" || candidate.version !== 1) {
     throw new Error("Unsupported shared contract format or version.");
   }
-  if (typeof candidate.name !== "string" || candidate.name.length > 80 || /[\u0000-\u001f\u007f]/.test(candidate.name)) {
+  if (typeof candidate.name !== "string" || candidate.name.length > 64 || /[\u0000-\u001f\u007f]/.test(candidate.name)) {
     throw new Error("The shared contract name is invalid or too long.");
   }
   if (typeof candidate.opening_hex !== "string" || !/^(?:[0-9a-f]{2}){699}$/i.test(candidate.opening_hex.replace(/^0x/i, ""))) {
@@ -699,7 +699,7 @@ function App() {
                 <span className="section-kicker">PARANO1D SHARED FILE</span>
                 <h3>Export contract terms</h3>
                 <p>Writes the F7 Open file JSON structure with public opening terms. A verified contract-call receipt is attached only when it matches these exact terms.</p>
-                <div className="field-block"><label htmlFor="contract-name">Local display name</label><input id="contract-name" value={sharedContractName} onChange={(e) => setSharedContractName(e.target.value)} maxLength={80} placeholder="Recovered contract" /></div>
+                <div className="field-block"><label htmlFor="contract-name">Local display name</label><input id="contract-name" value={sharedContractName} onChange={(e) => setSharedContractName(e.target.value)} maxLength={64} placeholder="Recovered contract" /></div>
                 <div className="carry-meta"><span>Official format</span><strong>parano1d-contract · v1</strong></div>
                 <div className="carry-meta"><span>Opening verification</span><strong className={openingVerification?.valid ? "good-value" : "muted-value"}>{openingVerification?.valid ? "Accepted by node" : "Required first"}</strong></div>
                 <button className="btn-primary full" disabled={!openingVerification?.valid} onClick={exportSharedContract}><ArrowDownToLine size={15} /> Export shared contract JSON</button>
