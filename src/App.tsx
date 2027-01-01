@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
-import type { ReactNode } from "react";
-import { fetchBridgeHealth, fetchObjectInstances, searchVaultCandidates, verifyObjectReceipt, verifyOpeningWithNode, type BridgeHealth, type VaultSearchResult, type OpeningVerification } from "./lib/bridge";
+import type { ChangeEvent, ReactNode } from "react";
+import { fetchBridgeHealth, fetchObjectInstances, searchVaultCandidates, verifyObjectReceipt, verifyOpeningWithNode, type BridgeHealth, type VaultSearchResult, type OpeningVerification,
+  type Parano1dSharedContractFile, type SharedContractPreview, type SharedContractImportResult,
+  inspectSharedContractFile, importSharedContractFile } from "./lib/bridge";
 import {
   Activity,
   ArrowDownToLine,
@@ -49,6 +51,47 @@ const navigation: { id: Page; label: string; icon: typeof LayoutDashboard; group
   { id: "settings", label: "Settings", icon: SlidersHorizontal, group: "SYSTEM" },
 ];
 
+function parseSharedContractFile(raw: string): Parano1dSharedContractFile {
+  if (raw.length > 5 * 1024 * 1024) throw new Error("The shared contract file exceeds 5 MiB.");
+  const value: unknown = JSON.parse(raw);
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("The file must contain a Parano1d shared contract JSON object.");
+  }
+  const candidate = value as Record<string, unknown>;
+  if (candidate.format !== "parano1d-contract" || candidate.version !== 1) {
+    throw new Error("Unsupported shared contract format or version.");
+  }
+  if (typeof candidate.name !== "string" || candidate.name.length > 80 || /[\\u0000-\\u001f\\u007f]/.test(candidate.name)) {
+    throw new Error("The shared contract name is invalid or too long.");
+  }
+  if (typeof candidate.opening_hex !== "string" || !/^(?:[0-9a-f]{2}){699}$/i.test(candidate.opening_hex.replace(/^0x/i, ""))) {
+    throw new Error("The contract opening must contain exactly 699 bytes of hexadecimal.");
+  }
+  let proof: Parano1dSharedContractFile["proof"] = null;
+  if (candidate.proof !== null && candidate.proof !== undefined) {
+    if (!candidate.proof || typeof candidate.proof !== "object" || Array.isArray(candidate.proof)) {
+      throw new Error("The shared contract proof is invalid.");
+    }
+    const sharedProof = candidate.proof as Record<string, unknown>;
+    if (sharedProof.kind !== "call") {
+      throw new Error("This build currently supports contract-call receipts in shared files. Funding receipts use the separate ordinary payment receipt format.");
+    }
+    if (typeof sharedProof.receipt_hex !== "string" ||
+        !/^(?:[0-9a-f]{2})+$/i.test(sharedProof.receipt_hex) ||
+        sharedProof.receipt_hex.length > 2_221_248) {
+      throw new Error("The attached contract-call receipt is malformed or exceeds its size limit.");
+    }
+    proof = { kind: "call", receipt_hex: sharedProof.receipt_hex.toLowerCase() };
+  }
+  return {
+    format: "parano1d-contract",
+    version: 1,
+    name: candidate.name,
+    opening_hex: candidate.opening_hex.replace(/^0x/i, "").toLowerCase(),
+    proof,
+  };
+}
+
 function dateLabel(value: string): string {
   return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 }
@@ -90,6 +133,13 @@ function App() {
   const [hexResult, setHexResult] = useState<"idle" | "valid" | "invalid">("idle");
   const [events, setEvents] = useState<EventItem[]>([]);
   const [copied, setCopied] = useState(false);
+  const [sharedContractName, setSharedContractName] = useState("Recovered contract");
+  const [sharedFile, setSharedFile] = useState<Parano1dSharedContractFile | null>(null);
+  const [sharedFileName, setSharedFileName] = useState("");
+  const [sharedPreview, setSharedPreview] = useState<SharedContractPreview | null>(null);
+  const [sharedImportResult, setSharedImportResult] = useState<SharedContractImportResult | null>(null);
+  const [sharedError, setSharedError] = useState("");
+  const [sharedBusy, setSharedBusy] = useState(false);
 
   const current = navigation.find((item) => item.id === page)!;
   const params: TimelockedVaultInput = { owner, unlockHeight, maxFee };
@@ -338,6 +388,115 @@ function App() {
     }
   };
 
+  const receiptMatchesVerifiedOpening = Boolean(
+    receiptResult?.valid &&
+    openingVerification?.valid &&
+    receiptResult.original?.opening_hex?.toLowerCase() === openingVerification.openingHex.toLowerCase() ||
+    receiptResult?.valid &&
+    openingVerification?.valid &&
+    receiptResult.successor?.opening_hex?.toLowerCase() === openingVerification.openingHex.toLowerCase(),
+  );
+
+  const exportSharedContract = () => {
+    if (!openingVerification?.valid) {
+      setSharedError("Verify the opening with the official Parano1d node before exporting a wallet file.");
+      return;
+    }
+    const normalizedReceipt = receiptHex.trim().replace(/^0x/i, "").replace(/\\s+/g, "").toLowerCase();
+    const attachReceipt = receiptMatchesVerifiedOpening &&
+      /^[0-9a-f]+$/i.test(normalizedReceipt) &&
+      normalizedReceipt.length % 2 === 0;
+    const file: Parano1dSharedContractFile = {
+      format: "parano1d-contract",
+      version: 1,
+      name: sharedContractName.trim() || "Relatch contract",
+      opening_hex: openingVerification.openingHex.toLowerCase(),
+      proof: attachReceipt ? { kind: "call", receipt_hex: normalizedReceipt } : null,
+    };
+    const blob = new Blob([JSON.stringify(file, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "relatch-parano1d-contract.json";
+    anchor.click();
+    URL.revokeObjectURL(url);
+    addEvent({
+      title: "Parano1d shared contract exported",
+      detail: attachReceipt ? "Official v1 JSON · verified call receipt attached" : "Official v1 JSON · public terms only",
+      kind: "export",
+    });
+    setSharedError(attachReceipt ? "" : receiptResult?.valid ? "The verified receipt was not attached because it does not establish these exact terms. The file contains public terms only." : "");
+  };
+
+  const selectSharedContractFile = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.currentTarget.files?.[0];
+    setSharedFile(null);
+    setSharedPreview(null);
+    setSharedImportResult(null);
+    setSharedError("");
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith(".json")) {
+      setSharedError("Select a Parano1d shared contract .json file. Raw .receipt files are handled separately.");
+      return;
+    }
+    void file.text().then((raw) => {
+      const parsed = parseSharedContractFile(raw);
+      setSharedFile(parsed);
+      setSharedFileName(file.name);
+      setSharedError("");
+    }).catch((error: unknown) => {
+      setSharedError(error instanceof Error ? error.message : "Could not read this shared contract file.");
+    });
+  };
+
+  const previewSharedContract = async () => {
+    if (!sharedFile) return;
+    if (!bridgeConnected) {
+      setSharedError("Connect the local Parano1d bridge before previewing a shared contract file.");
+      return;
+    }
+    setSharedBusy(true);
+    setSharedError("");
+    setSharedPreview(null);
+    setSharedImportResult(null);
+    try {
+      const preview = await inspectSharedContractFile(sharedFile);
+      setSharedPreview(preview);
+      addEvent({
+        title: "Shared contract preview verified",
+        detail: `${preview.address} · ABI ${preview.abiVersion ?? "unknown"}`,
+        kind: "check",
+      });
+    } catch (error) {
+      setSharedError(error instanceof Error ? error.message : "Shared contract preview failed.");
+    } finally {
+      setSharedBusy(false);
+    }
+  };
+
+  const importSharedContract = async () => {
+    if (!sharedFile || !sharedPreview) return;
+    if (!bridgeConnected) {
+      setSharedError("Connect the local Parano1d bridge before importing a shared contract.");
+      return;
+    }
+    setSharedBusy(true);
+    setSharedError("");
+    try {
+      const result = await importSharedContractFile(sharedFile);
+      setSharedImportResult(result);
+      addEvent({
+        title: "Shared contract added to local node",
+        detail: `${result.address} · ${result.receiptImported ? "call receipt retained" : "terms only"}`,
+        kind: "import",
+      });
+    } catch (error) {
+      setSharedError(error instanceof Error ? error.message : "Shared contract import failed.");
+    } finally {
+      setSharedBusy(false);
+    }
+  };
+
   const validateHex = () => {
     const normalized = openingHex.trim().replace(/^0x/i, "").replace(/\s+/g, "");
     const valid = normalized.length > 0 && normalized.length % 2 === 0 && /^[0-9a-f]+$/i.test(normalized);
@@ -534,23 +693,44 @@ function App() {
 
         {page === "carry" && (
           <section className="page-content">
-            <PageIntro kicker="PORTABILITY WORKSPACE" title={<>Carry only what<br /><em>holds up.</em></>} desc="Prepare portable records without pretending that an internal draft is an official Parano1d wallet file." />
+            <PageIntro kicker="PORTABILITY WORKSPACE" title={<>Carry only what<br /><em>holds up.</em></>} desc="Export the official Parano1d shared contract format, or preview and add received public terms to your local node." />
             <div className="carry-grid">
               <div className="panel carry-card">
-                <div className="carry-icon amber"><ArrowDownToLine size={21} /></div><span className="section-kicker">EXPORT</span><h3>Candidate draft</h3><p>Export a versioned Relatch JSON record containing public parameters and an input fingerprint. It is not an official wallet import file.</p>
-                <div className="carry-meta"><span>Format</span><strong>relatch.candidate.v1</strong></div><button className="btn-primary full" disabled={!candidate} onClick={exportCandidate}><ArrowDownToLine size={15} /> Export candidate JSON</button>
-                {!candidate && <small className="disabled-hint">Prepare a draft in Recover first.</small>}
+                <div className="carry-icon amber"><ArrowDownToLine size={21} /></div>
+                <span className="section-kicker">PARANO1D SHARED FILE</span>
+                <h3>Export contract terms</h3>
+                <p>Writes the F7 Open file JSON structure with public opening terms. A verified contract-call receipt is attached only when it matches these exact terms.</p>
+                <div className="field-block"><label htmlFor="contract-name">Local display name</label><input id="contract-name" value={sharedContractName} onChange={(e) => setSharedContractName(e.target.value)} maxLength={80} placeholder="Recovered contract" /></div>
+                <div className="carry-meta"><span>Official format</span><strong>parano1d-contract · v1</strong></div>
+                <div className="carry-meta"><span>Opening verification</span><strong className={openingVerification?.valid ? "good-value" : "muted-value"}>{openingVerification?.valid ? "Accepted by node" : "Required first"}</strong></div>
+                <button className="btn-primary full" disabled={!openingVerification?.valid} onClick={exportSharedContract}><ArrowDownToLine size={15} /> Export shared contract JSON</button>
+                {!openingVerification?.valid && <small className="disabled-hint">Verify the 699-byte opening in Proof first.</small>}
               </div>
               <div className="panel carry-card">
-                <div className="carry-icon blue"><Upload size={21} /></div><span className="section-kicker">IMPORT</span><h3>Receipt file</h3><p>Receipt verification will be enabled when the official Parano1d receipt schema and verifier are connected.</p>
-                <div className="carry-meta"><span>Current state</span><strong className="muted-value">Not integrated</strong></div><button className="btn-secondary full" disabled><Upload size={15} /> Receipt import unavailable</button>
+                <div className="carry-icon blue"><Upload size={21} /></div>
+                <span className="section-kicker">RECEIVE A CONTRACT</span>
+                <h3>Preview shared file</h3>
+                <p>Select a Parano1d v1 JSON file. Relatch validates its opening with the local node before offering to add it to the watched contract library.</p>
+                <label className="file-picker-btn"><Upload size={15} /> Choose contract JSON<input type="file" accept=".json,application/json" onChange={selectSharedContractFile} /></label>
+                {sharedFileName && <div className="selected-file"><FileCheck2 size={14} />{sharedFileName}</div>}
+                <div className="carry-meta"><span>Local node</span><strong className={bridgeConnected ? "good-value" : "muted-value"}>{bridgeConnected ? "Connected" : "Not connected"}</strong></div>
+                <button className="btn-secondary full" disabled={!sharedFile || sharedBusy || !bridgeConnected} onClick={previewSharedContract}>{sharedBusy ? "Checking…" : "Preview shared contract"} <ArrowRight size={15} /></button>
+                {sharedPreview && <div className="shared-preview"><span>PREVIEW ACCEPTED</span><strong>{sharedPreview.name || "Unnamed contract"}</strong><code>{sharedPreview.address}</code><small>ABI {sharedPreview.abiVersion ?? "unknown"} · {sharedPreview.hasCallReceipt ? "Verified call receipt included" : "Public terms only"}</small></div>}
+                {sharedPreview && <button className="btn-primary full" disabled={sharedBusy || Boolean(sharedImportResult)} onClick={importSharedContract}>{sharedBusy ? "Importing…" : sharedImportResult ? "Added to local node" : "Add to local contract library"} <ArrowRight size={15} /></button>}
+                {sharedImportResult && <div className="validation-result valid"><Check size={15} /> Public terms saved to the local node. No spending authority was created.</div>}
+                {sharedError && <div className="error-box"><div><CircleAlert size={14} />{sharedError}</div></div>}
               </div>
               <div className="panel carry-card">
-                <div className="carry-icon silver"><Wallet size={21} /></div><span className="section-kicker">WALLET HANDOFF</span><h3>Official wallet file</h3><p>Wallet compatibility must be tested by importing an exported file in the official wallet. No compatibility claim is made yet.</p>
-                <div className="carry-meta"><span>Validation</span><strong className="muted-value">Pending integration test</strong></div><button className="btn-secondary full" disabled><FileCheck2 size={15} /> Not yet validated</button>
+                <div className="carry-icon silver"><FileCheck2 size={21} /></div>
+                <span className="section-kicker">RELATCH WORKING RECORD</span>
+                <h3>Candidate draft</h3>
+                <p>Export your search constraints and local input fingerprint for your own records. This is not an official wallet file and does not contain opening bytes.</p>
+                <div className="carry-meta"><span>Internal format</span><strong>relatch.candidate.v1</strong></div>
+                <button className="btn-secondary full" disabled={!candidate} onClick={exportCandidate}><ArrowDownToLine size={15} /> Export candidate draft</button>
+                {!candidate && <small className="disabled-hint">Prepare a local draft in Recover first.</small>}
               </div>
             </div>
-            <div className="bottom-note"><Shield size={14} /> Exported files never contain seed phrases, private keys, or node credentials.</div>
+            <div className="bottom-note"><Shield size={14} /> Files contain public contract terms and optional verified call evidence only. Never seed phrases, private keys, or node credentials.</div>
           </section>
         )}
 
