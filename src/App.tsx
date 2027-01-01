@@ -28,7 +28,6 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Upload,
-  Wallet,
   X,
 } from "lucide-react";
 import {
