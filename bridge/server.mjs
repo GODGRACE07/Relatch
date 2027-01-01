@@ -444,6 +444,62 @@ export function createBridgeServer({
         }, origin);
       }
 
+      if (request.method === "POST" && url.pathname === "/api/recover/payment") {
+        const input = await readJson(request);
+        const payer = typeof input.payer === "string" ? input.payer.trim() : "";
+        const payee = typeof input.payee === "string" ? input.payee.trim() : "";
+        const targetAddress = typeof input.targetAddress === "string" ? input.targetAddress.trim() : "";
+        for (const [label, value] of [["payer", payer], ["payee", payee], ["targetAddress", targetAddress]]) {
+          if (!/^o1[0-9a-z]{20,100}$/.test(value)) throw new Error(`${label} must be a canonical-looking public Parano1d o1 address.`);
+        }
+        const expiry = makeRange(input.expiryHeight, "expiryHeight");
+        const fee = makeRange(input.maxFee, "maxFee");
+        const total = expiry.count * fee.count;
+        const limit = input.limit === undefined ? 128 : input.limit;
+        if (!Number.isSafeInteger(limit) || limit < 1 || limit > 128) throw new Error("Candidate limit must be a whole number from 1 to 128.");
+        if (total > BigInt(limit)) throw new Error(`The requested search contains ${total} candidates; the current safety limit is ${limit}.`);
+        const matches = [];
+        let checked = 0;
+        const combinations = [];
+        for (let expiryHeight = expiry.from; expiryHeight <= expiry.to && expiryHeight <= U64_MAX; expiryHeight += expiry.step) {
+          for (let maxFee = fee.from; maxFee <= fee.to && maxFee <= U64_MAX; maxFee += fee.step) combinations.push({ expiryHeight, maxFee });
+        }
+        let cursor = 0;
+        const worker = async () => {
+          while (true) {
+            const index = cursor++;
+            if (index >= combinations.length) return;
+            const candidate = combinations[index];
+            const object = await rpcCall("paranoid_createObject", [{
+              kind: "refundable_payment",
+              payer,
+              payee,
+              expiry_height: new LosslessNumber(candidate.expiryHeight.toString()),
+              max_fee_micronoid: new LosslessNumber(candidate.maxFee.toString()),
+            }]);
+            checked += 1;
+            if (object?.address === targetAddress && typeof object.opening_hex === "string") {
+              matches.push({
+                address: object.address,
+                opening_hex: object.opening_hex,
+                expiry_height: candidate.expiryHeight.toString(),
+                max_fee_micronoid: candidate.maxFee.toString(),
+                abi_version: object.abi_version ?? null,
+              });
+            }
+          }
+        };
+        await Promise.all(Array.from({ length: Math.min(4, combinations.length) }, () => worker()));
+        return sendJson(response, 200, {
+          status: matches.length ? "match_found" : "no_match_within_bounds",
+          checkedCandidates: checked,
+          matches,
+          note: matches.length
+            ? "The official local Parano1d constructor returned a refundable-payment opening whose address matches the supplied target. This does not prove any instance is funded."
+            : "No matching refundable-payment opening was found inside the exact supplied ranges. This does not prove that no valid opening exists outside those bounds.",
+        }, origin);
+      }
+
       if (request.method === "POST" && url.pathname === "/api/verify/opening") {
         const input = await readJson(request);
         const openingHex = assertHex(input.openingHex, "openingHex", 1398, 1398);
