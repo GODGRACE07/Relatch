@@ -62,6 +62,26 @@ export function fetchBridgeHealth(): Promise<BridgeHealth> {
   return requestJson<BridgeHealth>("/api/health");
 }
 
+export interface TemplateRecoveryRequest {
+  definition: Record<string, string | null>;
+  ranges: Record<string, { from: string; to: string; step: string }>;
+  targetAddress: string;
+  limit?: number;
+}
+export interface TemplateRecoveryResult {
+  status: "match_found" | "no_match_within_bounds";
+  kind: string;
+  checkedCandidates: number;
+  matches: Array<{ address: string; opening_hex: string; definition: Record<string, string | null>; abi_version: number | null }>;
+  note: string;
+}
+export function searchTemplateCandidates(input: TemplateRecoveryRequest): Promise<TemplateRecoveryResult> {
+  return requestJson<TemplateRecoveryResult>("/api/recover/template", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
 export function searchVaultCandidates(input: VaultSearchRequest): Promise<VaultSearchResult> {
   return requestJson<VaultSearchResult>("/api/recover/vault", {
     method: "POST",
