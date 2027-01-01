@@ -155,6 +155,13 @@ export interface PaymentReceiptVerification {
   confirmed?: boolean;
   valid: boolean;
   note: string;
+  baseVerified?: boolean;
+  expectedDeposit?: {
+    address: string;
+    amount_micronoid: string;
+    matched: boolean;
+    output: { slot_index: number | string; amount_micronoid: number | string; owner: string } | null;
+  } | null;
   authenticated_summary?: {
     txid?: string;
     outputs?: Array<{
@@ -165,10 +172,10 @@ export interface PaymentReceiptVerification {
   };
 }
 
-export function verifyPaymentReceipt(receiptHex: string): Promise<PaymentReceiptVerification> {
+export function verifyPaymentReceipt(receiptHex: string, expectedAddress: string, expectedAmountMicronoid: string): Promise<PaymentReceiptVerification> {
   return requestJson("/api/verify/payment-receipt", {
     method: "POST",
-    body: JSON.stringify({ receiptHex }),
+    body: JSON.stringify({ receiptHex, expectedAddress, expectedAmountMicronoid }),
   });
 }
 
