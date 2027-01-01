@@ -218,6 +218,7 @@ export function createBridgeServer({
     }
     let receipt = null;
     if (file.proof?.kind === "call") {
+      await requireSyncedNode();
       receipt = await rpcCall("paranoid_verifyObjectReceipt", [file.proof.receipt_hex]);
       if (receipt?.valid !== true) throw new Error("The attached contract-call receipt did not verify.");
       const bindsOriginal = receipt.original?.opening_hex?.toLowerCase() === file.opening_hex;
