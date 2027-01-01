@@ -55,9 +55,11 @@ test("loopback bridge exposes the official health, recovery, opening, State and 
   const calls = [];
   const targetAddress = "o1abcdefghijklmnopqrstuvwxyz1234567890";
   const openingHex = "ab".repeat(699);
+  let observedVaultDefinition = null;
   const fakeFetch = async (_url, init) => {
-    const request = JSON.parse(init.body);
+    const request = parseLosslessJson(init.body);
     calls.push(request.method);
+    if (request.method === "paranoid_createObject") observedVaultDefinition = request.params[0];
     const results = {
       paranoid_getContractProtocol: { abi_version: 3, runtime_available: true, tip_height: 900 },
       paranoid_getChainInfo: { height: 900, best_hash: "tip-hash" },
@@ -68,7 +70,10 @@ test("loopback bridge exposes the official health, recovery, opening, State and 
       paranoid_walletWatchObject: { address: targetAddress, opening_hex: openingHex, abi_version: 3 },
       paranoid_walletImportObjectReceipt: { valid: true },
     };
-    return new Response(JSON.stringify({ jsonrpc: "2.0", id: request.id, result: results[request.method] }), {
+    const result = request.method === "paranoid_getBlockHash"
+      ? (String(request.params[0]) === "900" ? "tip-hash" : "receipt-block-hash")
+      : results[request.method];
+    return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result }), {
       status: 200,
       headers: { "Content-Type": "application/json" },
     });
@@ -92,13 +97,18 @@ test("loopback bridge exposes the official health, recovery, opening, State and 
       body: JSON.stringify({
         owner: targetAddress,
         targetAddress,
-        unlockHeight: { from: "42", to: "42", step: "1" },
-        maxFee: { from: "0", to: "0", step: "1" },
+        unlockHeight: { from: "9007199254740993", to: "9007199254740993", step: "1" },
+        maxFee: { from: "9007199254740994", to: "9007199254740994", step: "1" },
       }),
     }).then((r) => r.json());
     assert.equal(recovery.status, "match_found");
     assert.equal(recovery.checkedCandidates, 1);
     assert.equal(recovery.matches[0].opening_hex, openingHex);
+    assert.equal(observedVaultDefinition.kind, "timelocked_vault");
+    assert.ok(isLosslessNumber(observedVaultDefinition.unlock_height));
+    assert.ok(isLosslessNumber(observedVaultDefinition.max_fee_micronoid));
+    assert.equal(observedVaultDefinition.unlock_height.toString(), "9007199254740993");
+    assert.equal(observedVaultDefinition.max_fee_micronoid.toString(), "9007199254740994");
 
     const opening = await fetch("http://127.0.0.1:8787/api/verify/opening", {
       method: "POST",
@@ -181,7 +191,7 @@ test("loopback bridge exposes the official health, recovery, opening, State and 
 test("bridge rejects unsynced nodes before State or receipt checks", () => {
   assert.throws(
     () => assertNodeSynced({ synced: false, sync_stage: "state" }),
-    (error) => error.statusCode === 409 && /not synced/.test(error.message),
+    (error) => error.statusCode === 409 && /has not reported synced/.test(error.message),
   );
   assert.throws(
     () => assertNodeSynced({ synced: false, sync_stage: "tip" }),
@@ -232,46 +242,3 @@ test("validates the official Parano1d shared contract v1 JSON shape", () => {
   }), /contract-call receipts only/);
 });
 
-test("constructor RPC receives u64 fields as exact JSON integers, not strings or rounded numbers", async () => {
-  const targetAddress = "o1abcdefghijklmnopqrstuvwxyz1234567890";
-  const openingHex = "ab".repeat(699);
-  let observedDefinition = null;
-  const fakeFetch = async (_url, init) => {
-    const request = parseLosslessJson(init.body);
-    if (request.method === "paranoid_createObject") {
-      observedDefinition = request.params[0];
-    }
-    const result = request.method === "paranoid_createObject"
-      ? { address: targetAddress, opening_hex: openingHex, abi_version: 3 }
-      : { };
-    return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result }), {
-      status: 200,
-      headers: { "Content-Type": "application/json" },
-    });
-  };
-  const server = createBridgeServer({ fetchImpl: fakeFetch });
-  await new Promise((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(8787, "127.0.0.1", resolve);
-  });
-  try {
-    const response = await fetch("http://127.0.0.1:8787/api/recover/vault", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        owner: targetAddress,
-        targetAddress,
-        unlockHeight: { from: "9007199254740993", to: "9007199254740993", step: "1" },
-        maxFee: { from: "9007199254740994", to: "9007199254740994", step: "1" },
-      }),
-    });
-    assert.equal(response.status, 200);
-    assert.equal(observedDefinition.kind, "timelocked_vault");
-    assert.ok(isLosslessNumber(observedDefinition.unlock_height));
-    assert.ok(isLosslessNumber(observedDefinition.max_fee_micronoid));
-    assert.equal(observedDefinition.unlock_height.toString(), "9007199254740993");
-    assert.equal(observedDefinition.max_fee_micronoid.toString(), "9007199254740994");
-  } finally {
-    await new Promise((resolve) => server.close(resolve));
-  }
-});
