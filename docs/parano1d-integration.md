@@ -29,7 +29,7 @@ The bridge exposes these routes in addition to the original vault recovery flow:
 - `POST /api/object/activity`: pages locally retained contract-call receipts with `paranoid_walletListObjectReceipts`.
 - `POST /api/verify/payment-receipt`: verifies ordinary payment receipts through `paranoid_verifyReceipt`, separately from contract-call receipts. The caller must supply the expected contract address and exact μNOID amount; Relatch requires a matching authenticated output in addition to valid Merkle proof, canonical inclusion and confirmation.
 
-The State, activity and receipt routes require `synced=true`. Cursor pagination is bounded. The UI includes local-wallet restore and ordinary payment receipt verification; State/activity journal APIs are available for the next dedicated UI workflow.
+The State, activity and receipt routes require `synced=true`. Cursor pagination is bounded. The UI includes local-wallet restore, ordinary payment receipt verification, individual slot status, and a dedicated Activity workspace for locally retained State and contract-call journal pages.
 
 ## Contract behavior
 
@@ -59,7 +59,7 @@ The current GUI wallet source defines the v1 JSON shape as:
 
 The optional proof object is `{"kind":"call","receipt_hex":"..."}` for a contract-call receipt. Relatch validates the opening using the official custom constructor before importing it with `walletWatchObject`. For an attached call proof, Relatch checks that the receipt's original or successor opening equals the file opening, then asks the node to retain it with `walletImportObjectReceipt`. This build does not yet attach or import `kind: "funding"` proofs.
 
-The exported file uses the official v1 field structure, but the release must still be tested by opening it in the official GUI wallet before declaring the complete F7 round-trip compatible.
+The user confirmed that the official F7 GUI accepted the exported v1 file and listed it under MY CONTRACTS on 2027-01-01. This is user-confirmed acceptance evidence; later changes to the file schema would require another GUI round-trip.
 
 ## Real local-node verification
 
@@ -90,3 +90,8 @@ The probe writes:
 For a Windows machine without a running node, `scripts/setup-parano1d-core.ps1` downloads the official v2.1.0 Windows Core archive, verifies its pinned SHA-256, runs the official hardware preflight, then starts an ordinary non-mining node with RPC bound only to `127.0.0.1:9601`. It stores data under the user's LocalAppData and logs under the Relatch helper folder. Stop only the helper-managed node with `scripts/stop-parano1d-core.ps1`.
 
 A real GUI acceptance check is still a separate step. The current official GUI source provides a Contracts section with an OPEN FILE tab. The user must inspect the file preview and choose ADD TO MY CONTRACTS & OPEN; a backend `walletWatchObject` call alone is not evidence that the GUI accepted the file.
+
+
+## Hosted frontend and local bridge
+
+Cloudflare Pages publishes only the static React frontend. The local Node bridge and Parano1d node remain on the user's computer and bind to loopback. A hosted build can set VITE_RELATCH_BRIDGE_URL to http://127.0.0.1:8787; the local bridge can add the exact Pages origin through RELATCH_ALLOWED_ORIGINS. The bridge never proxies remote node RPC and must not be exposed to a LAN or the public internet. Browser private-network permissions vary, so the fully local npm run start workflow remains the reference path until hosted-to-loopback access is verified in the target browser.
