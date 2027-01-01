@@ -433,13 +433,34 @@ export function createBridgeServer({
         const input = await readJson(request, 256 * 1024 + 1024);
         const receiptHex = assertHex(input.receiptHex, "receiptHex", null, 256 * 1024);
         const result = await rpcCall("paranoid_verifyReceipt", [receiptHex]);
-        const verified = result?.merkle_valid === true && result?.canonical === true && result?.confirmed === true;
+        const expectedAddress = input.expectedAddress === undefined ? null : String(input.expectedAddress).trim();
+        const expectedAmount = input.expectedAmountMicronoid === undefined ? null : String(input.expectedAmountMicronoid);
+        if ((expectedAddress === null) !== (expectedAmount === null)) throw new Error("Provide both expectedAddress and expectedAmountMicronoid to verify a specific deposit.");
+        if (expectedAddress !== null && !/^o1[0-9a-z]{20,100}$/.test(expectedAddress)) throw new Error("expectedAddress must be a public Parano1d o1 address.");
+        if (expectedAmount !== null) parseU64(expectedAmount, "expectedAmountMicronoid");
+        const baseVerified = result?.merkle_valid === true && result?.canonical === true && result?.confirmed === true;
+        const matchedOutput = expectedAddress === null ? null : (result?.authenticated_summary?.outputs ?? []).find((output) =>
+          output?.owner === expectedAddress && String(output?.amount_micronoid) === expectedAmount
+        ) ?? null;
+        const depositMatched = expectedAddress === null ? null : Boolean(matchedOutput);
+        const verified = baseVerified && (expectedAddress === null || depositMatched === true);
         return sendJson(response, 200, {
           ...result,
           valid: verified,
-          note: verified
-            ? "The ordinary payment receipt has a valid Merkle proof and is confirmed on this node's canonical chain. Check its authenticated outputs against the expected contract address and amount."
-            : "The ordinary payment receipt is not fully verified as confirmed and canonical. Do not treat it as evidence of a deposit.",
+          baseVerified,
+          expectedDeposit: expectedAddress === null ? null : {
+            address: expectedAddress,
+            amount_micronoid: expectedAmount,
+            matched: depositMatched,
+            output: matchedOutput,
+          },
+          note: !baseVerified
+            ? "The ordinary payment receipt is not fully verified as confirmed and canonical. Do not treat it as evidence of a deposit."
+            : expectedAddress !== null && !depositMatched
+              ? "The receipt is valid and canonical, but no authenticated output exactly matches the expected contract address and amount."
+              : expectedAddress !== null
+                ? "The receipt is valid, canonical and confirmed, and an authenticated output exactly matches the expected contract address and amount."
+                : "The receipt is valid, canonical and confirmed. Supply the expected contract address and amount to bind this evidence to a specific deposit.",
           verifiedAt: new Date().toISOString(),
         }, origin);
       }
