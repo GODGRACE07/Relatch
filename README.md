@@ -8,13 +8,13 @@ Relatch is a local-first companion for reconstructing constrained Parano1d contr
 
 ## Product scope
 
-- **Recover:** bounded candidate generation for supported standard contracts, beginning with `timelocked_vault`.
+- **Recover:** bounded candidate generation for `timelocked_vault` and `refundable_payment` using the official constructor and a 128-candidate cap per search.
 - **Prove:** validate a 699-byte opening with the official Parano1d ABI, inspect matching live State instances on a synced node, and verify contract receipts separately.
 - **Carry:** export and import the official `parano1d-contract` v1 JSON shape. Public terms are exported without secrets; a matching verified contract-call receipt can optionally travel with them. Funding-receipt attachments are not yet supported.
 
 ## Development status
 
-The repository includes a responsive client, a loopback-only Node bridge, bounded timelocked-vault constructor search, ABI validation, live State paging and slot status, local-wallet opening restore, locally retained State/activity journals, separate contract-call and ordinary payment receipt verification, and official shared-file preview/import routes. GitHub Actions verifies TypeScript, tests and the production build. A repeatable live-node probe is included as `npm run integration:node`. It tests against a synced local v2.1+ node. The final official GUI wallet file acceptance remains a manual desktop check because the GUI runs on your machine.
+The repository includes a responsive client, a loopback-only Node bridge, bounded timelocked-vault and refundable-payment constructor search, ABI validation, live State paging and slot status, local-wallet opening restore, locally retained State/activity journals, separate contract-call and ordinary payment receipt verification, and official shared-file preview/import routes. GitHub Actions verifies TypeScript, tests and the production build. A repeatable live-node probe is included as `npm run integration:node`. It tests against a synced local v2.1+ node. The final official GUI wallet file acceptance remains a manual desktop check because the GUI runs on your machine.
 
 ## Stack
 
