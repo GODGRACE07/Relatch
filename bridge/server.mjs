@@ -1,6 +1,6 @@
 import http from "node:http";
 import { pathToFileURL } from "node:url";
-import { isLosslessNumber, parse as parseLosslessJson } from "lossless-json";
+import { isLosslessNumber, LosslessNumber, parse as parseLosslessJson, stringify as stringifyLosslessJson } from "lossless-json";
 
 const U64_MAX = (1n << 64n) - 1n;
 const DEFAULT_RPC_URL = "http://127.0.0.1:9601";
@@ -182,7 +182,7 @@ export function createBridgeServer({
       const response = await fetchImpl(safeRpcUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: ++requestId, method, params }),
+        body: stringifyLosslessJson({ jsonrpc: "2.0", id: ++requestId, method, params }),
         signal: controller.signal,
       });
       if (!response.ok) throw new Error(`Parano1d RPC returned HTTP ${response.status}.`);
@@ -310,8 +310,8 @@ export function createBridgeServer({
             const object = await rpcCall("paranoid_createObject", [{
               kind: "timelocked_vault",
               owner: input.owner,
-              unlock_height: candidate.unlockHeight.toString(),
-              max_fee_micronoid: candidate.maxFee.toString(),
+              unlock_height: new LosslessNumber(candidate.unlockHeight.toString()),
+              max_fee_micronoid: new LosslessNumber(candidate.maxFee.toString()),
             }]);
             checked += 1;
             if (object?.address === input.targetAddress && typeof object.opening_hex === "string") {
