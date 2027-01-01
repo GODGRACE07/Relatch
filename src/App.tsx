@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ChangeEvent, ReactNode } from "react";
 import ChainScene from "./components/ChainScene";
+import TemplateRecoveryPanel from "./components/TemplateRecoveryPanel";
 import { fetchBridgeHealth, fetchObjectInstances, searchVaultCandidates, verifyObjectReceipt, verifyOpeningWithNode, type BridgeHealth, type VaultSearchResult, type OpeningVerification,
   type Parano1dSharedContractFile, type SharedContractPreview, type SharedContractImportResult,
   inspectSharedContractFile, importSharedContractFile, restoreOpening, verifyPaymentReceipt, searchRefundablePaymentCandidates } from "./lib/bridge";
@@ -827,6 +828,7 @@ function App() {
               <div className="candidate-bottom"><p>{candidate.notice}</p><button className="btn-secondary" onClick={exportCandidate}><ArrowDownToLine size={14} /> Export draft</button></div>
             </div>}
             {notice && <div className="inline-notice"><CircleAlert size={15} />{notice}</div>}
+            <TemplateRecoveryPanel connected={bridgeConnected} onFound={(hex) => { setOpeningHex(hex); setHexResult("idle"); setOpeningVerification(null); setOpeningVerificationError(""); setPage("proof"); }} />
           </section>
         )}
 
