@@ -3,7 +3,7 @@ import type { ChangeEvent, ReactNode } from "react";
 import ChainScene from "./components/ChainScene";
 import { fetchBridgeHealth, fetchObjectInstances, searchVaultCandidates, verifyObjectReceipt, verifyOpeningWithNode, type BridgeHealth, type VaultSearchResult, type OpeningVerification,
   type Parano1dSharedContractFile, type SharedContractPreview, type SharedContractImportResult,
-  inspectSharedContractFile, importSharedContractFile, restoreOpening, verifyPaymentReceipt } from "./lib/bridge";
+  inspectSharedContractFile, importSharedContractFile, restoreOpening, verifyPaymentReceipt, searchRefundablePaymentCandidates } from "./lib/bridge";
 import {
   Activity,
   ArrowDownToLine,
@@ -112,6 +112,18 @@ function App() {
   const [unlockHeightStep, setUnlockHeightStep] = useState("1");
   const [maxFeeTo, setMaxFeeTo] = useState("");
   const [maxFeeStep, setMaxFeeStep] = useState("1");
+  const [paymentPayer, setPaymentPayer] = useState("");
+  const [paymentPayee, setPaymentPayee] = useState("");
+  const [paymentTarget, setPaymentTarget] = useState("");
+  const [expiryFrom, setExpiryFrom] = useState("");
+  const [expiryTo, setExpiryTo] = useState("");
+  const [expiryStep, setExpiryStep] = useState("1");
+  const [paymentFeeFrom, setPaymentFeeFrom] = useState("");
+  const [paymentFeeTo, setPaymentFeeTo] = useState("");
+  const [paymentFeeStep, setPaymentFeeStep] = useState("1");
+  const [paymentSearchBusy, setPaymentSearchBusy] = useState(false);
+  const [paymentSearchError, setPaymentSearchError] = useState("");
+  const [paymentSearchResult, setPaymentSearchResult] = useState<Awaited<ReturnType<typeof searchRefundablePaymentCandidates>> | null>(null);
   const [searchResult, setSearchResult] = useState<VaultSearchResult | null>(null);
   const [instanceResult, setInstanceResult] = useState<Awaited<ReturnType<typeof fetchObjectInstances>> | null>(null);
   const [instanceError, setInstanceError] = useState("");
@@ -261,6 +273,65 @@ function App() {
       setNotice(error instanceof Error ? error.message : "The node search failed.");
     } finally {
       setBridgeBusy(false);
+      void refreshNode();
+    }
+  };
+
+  const searchRefundablePaymentOnNode = async () => {
+    setPaymentSearchError("");
+    setPaymentSearchResult(null);
+    const decimal = /^(0|[1-9][0-9]*)$/;
+    const expiryEnd = expiryTo.trim() || expiryFrom;
+    const feeEnd = paymentFeeTo.trim() || paymentFeeFrom;
+    const errors = [];
+    for (const [label, value] of [["Payer", paymentPayer], ["Payee", paymentPayee], ["Target address", paymentTarget]]) {
+      if (!/^o1[0-9a-z]{20,100}$/.test(value.trim())) errors.push(`${label} must be a public Parano1d o1 address.`);
+    }
+    for (const [label, value] of [["Expiry from", expiryFrom], ["Expiry to", expiryEnd], ["Expiry step", expiryStep], ["Maximum fee from", paymentFeeFrom], ["Maximum fee to", feeEnd], ["Maximum fee step", paymentFeeStep]]) {
+      if (!decimal.test(value) || BigInt(value) > ((1n << 64n) - 1n)) errors.push(`${label} must be a canonical u64 decimal string.`);
+      else if (label.endsWith("step") && BigInt(value) === 0n) errors.push(`${label} must be greater than zero.`);
+    }
+    if ([expiryFrom, expiryEnd, expiryStep, paymentFeeFrom, feeEnd, paymentFeeStep].every((value) => decimal.test(value) && BigInt(value) <= ((1n << 64n) - 1n))) {
+      if (BigInt(expiryEnd) < BigInt(expiryFrom)) errors.push("Expiry end must not be lower than its start.");
+      if (BigInt(feeEnd) < BigInt(paymentFeeFrom)) errors.push("Maximum fee end must not be lower than its start.");
+      if (BigInt(expiryStep) > 0n && BigInt(paymentFeeStep) > 0n) {
+        const total = ((BigInt(expiryEnd) - BigInt(expiryFrom)) / BigInt(expiryStep) + 1n) *
+          ((BigInt(feeEnd) - BigInt(paymentFeeFrom)) / BigInt(paymentFeeStep) + 1n);
+        if (total > 128n) errors.push("This search exceeds 128 candidates. Narrow the ranges or increase the steps.");
+      }
+    }
+    if (errors.length) {
+      setPaymentSearchError(errors.join(" "));
+      return;
+    }
+    if (!bridgeConnected) {
+      setPaymentSearchError("Connect the local Parano1d bridge before searching.");
+      return;
+    }
+    setPaymentSearchBusy(true);
+    try {
+      const result = await searchRefundablePaymentCandidates({
+        payer: paymentPayer.trim(),
+        payee: paymentPayee.trim(),
+        targetAddress: paymentTarget.trim(),
+        expiryHeight: { from: expiryFrom, to: expiryEnd, step: expiryStep },
+        maxFee: { from: paymentFeeFrom, to: feeEnd, step: paymentFeeStep },
+        limit: 128,
+      });
+      setPaymentSearchResult(result);
+      addEvent({
+        title: result.matches.length ? "Refundable-payment opening matched" : "Refundable-payment search completed",
+        detail: `refundable_payment · ${result.checkedCandidates} candidates checked`,
+        kind: "check",
+      });
+      if (result.matches[0]) {
+        setOpeningHex(result.matches[0].opening_hex);
+        setNotice("Refundable-payment opening matched through the official constructor. Verify it in Proof and inspect live State separately.");
+      }
+    } catch (error) {
+      setPaymentSearchError(error instanceof Error ? error.message : "Refundable-payment search failed.");
+    } finally {
+      setPaymentSearchBusy(false);
       void refreshNode();
     }
   };
@@ -702,6 +773,28 @@ function App() {
                 <div className="guide-list"><div><span>01</span> Validate known public values</div><div><span>02</span> Prepare a traceable local draft</div><div><span>03</span> Connect the official protocol engine</div></div>
                 <div className="warning-note"><CircleAlert size={15} /> The node derives candidate opening bytes locally. Matching an address is separate from checking live funded instances.</div>
               </div>
+            </div>
+            <div className="panel form-panel">
+              <div className="panel-head"><div><span className="section-kicker">ADDITIONAL TEMPLATE</span><h3>Refundable payment</h3></div><span className="mini-tag">BOUNDED SEARCH</span></div>
+              <p className="result-note">Recover known public payer/payee terms by searching a bounded expiry-height and fee range. The official node constructor derives each candidate. This template closes through its claim/refund branches, so verify the actual current State separately.</p>
+              <div className="field-row">
+                <div className="field-block"><label>Payer public address</label><input value={paymentPayer} onChange={(e) => setPaymentPayer(e.target.value)} placeholder="o1…" spellCheck={false} /></div>
+                <div className="field-block"><label>Payee public address</label><input value={paymentPayee} onChange={(e) => setPaymentPayee(e.target.value)} placeholder="o1…" spellCheck={false} /></div>
+              </div>
+              <div className="field-block"><label>Target contract address</label><input value={paymentTarget} onChange={(e) => setPaymentTarget(e.target.value)} placeholder="o1…" spellCheck={false} /></div>
+              <div className="field-row three">
+                <div className="field-block"><label>Expiry · from</label><input value={expiryFrom} onChange={(e) => setExpiryFrom(e.target.value)} inputMode="numeric" /></div>
+                <div className="field-block"><label>Expiry · to</label><input value={expiryTo} onChange={(e) => setExpiryTo(e.target.value)} inputMode="numeric" placeholder={expiryFrom || "same as from"} /></div>
+                <div className="field-block"><label>Expiry step</label><input value={expiryStep} onChange={(e) => setExpiryStep(e.target.value)} inputMode="numeric" /></div>
+              </div>
+              <div className="field-row three">
+                <div className="field-block"><label>Maximum fee · from (μNOID)</label><input value={paymentFeeFrom} onChange={(e) => setPaymentFeeFrom(e.target.value)} inputMode="numeric" /></div>
+                <div className="field-block"><label>Maximum fee · to</label><input value={paymentFeeTo} onChange={(e) => setPaymentFeeTo(e.target.value)} inputMode="numeric" placeholder={paymentFeeFrom || "same as from"} /></div>
+                <div className="field-block"><label>Fee step</label><input value={paymentFeeStep} onChange={(e) => setPaymentFeeStep(e.target.value)} inputMode="numeric" /></div>
+              </div>
+              <div className="form-footer"><span><Shield size={14} /> No secrets · maximum 128 candidates</span><button className="btn-primary" onClick={searchRefundablePaymentOnNode} disabled={paymentSearchBusy || !bridgeConnected}>{paymentSearchBusy ? "Searching…" : "Search refundable payment"} <ArrowRight size={15} /></button></div>
+              {paymentSearchError && <div className="error-box"><div><CircleAlert size={14} />{paymentSearchError}</div></div>}
+              {paymentSearchResult && <div className="instance-results"><div className="instance-header"><strong>{paymentSearchResult.matches.length ? "Address match found" : "No match inside bounds"}</strong><span>{paymentSearchResult.checkedCandidates} candidates</span></div><p className="result-note">{paymentSearchResult.note}</p>{paymentSearchResult.matches.map((match, index) => <div className="match-row" key={match.address + index}><div><span>REFUNDABLE PAYMENT OPENING</span><strong>{match.address}</strong><code>Expiry {match.expiry_height} · Max fee {match.max_fee_micronoid} μNOID</code></div><button className="btn-secondary" onClick={() => { setOpeningHex(match.opening_hex); go("proof"); }}>Inspect proof <ArrowRight size={14} /></button></div>)}</div>}
             </div>
             {searchResult && <div className="panel candidate-panel">
               <div className="candidate-top"><div><span className="section-kicker">OFFICIAL CONSTRUCTOR SEARCH</span><h3>{searchResult.matches.length ? "Address match found" : "No match inside these bounds"}</h3></div><span className={searchResult.matches.length ? "match-badge" : "draft-badge"}><span /> {searchResult.matches.length ? "MATCH · CHECK STATE" : "BOUNDED SEARCH"}</span></div>
