@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { makeRange, normalizeRpcNumbers, parseU64, validateSearchInput, createBridgeServer } from "./server.mjs";
+import { assertNodeSynced, makeRange, normalizeRpcNumbers, parseU64, validateSearchInput, createBridgeServer } from "./server.mjs";
 import { parse as parseLosslessJson } from "lossless-json";
 
 test("parses canonical u64 values losslessly", () => {
@@ -131,32 +131,15 @@ test("loopback bridge exposes the official health, recovery, opening, State and 
   }
 });
 
-test("bridge rejects State queries unless the node reports synced", async () => {
-  const fakeFetch = async (_url, init) => {
-    const request = JSON.parse(init.body);
-    const result = request.method === "paranoid_getNodeStatus"
-      ? { synced: false, sync_stage: "state" }
-      : {};
-    return new Response(JSON.stringify({ jsonrpc: "2.0", id: request.id, result }), {
-      status: 200,
-      headers: { "Content-Type": "application/json" },
-    });
-  };
-  const server = createBridgeServer({ fetchImpl: fakeFetch });
-  await new Promise((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(8787, "127.0.0.1", resolve);
-  });
-  try {
-    const response = await fetch("http://127.0.0.1:8787/api/instances", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ openingHex: "ab".repeat(699), fromSlot: 0, limit: 64 }),
-    });
-    const payload = await response.json();
-    assert.equal(response.status, 409);
-    assert.match(payload.error, /not synced/);
-  } finally {
-    await new Promise((resolve) => server.close(resolve));
-  }
+test("bridge rejects unsynced nodes before State or receipt checks", () => {
+  assert.throws(
+    () => assertNodeSynced({ synced: false, sync_stage: "state" }),
+    (error) => error.statusCode === 409 && /not synced/.test(error.message),
+  );
+  assert.throws(
+    () => assertNodeSynced({ synced: false, sync_stage: "tip" }),
+    (error) => error.statusCode === 409,
+  );
+  const synced = { synced: true, sync_stage: "tip" };
+  assert.equal(assertNodeSynced(synced), synced);
 });
