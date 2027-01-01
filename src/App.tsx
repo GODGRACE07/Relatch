@@ -146,6 +146,8 @@ function App() {
   const [restoreError, setRestoreError] = useState("");
   const [restoreBusy, setRestoreBusy] = useState(false);
   const [paymentReceiptHex, setPaymentReceiptHex] = useState("");
+  const [expectedDepositAddress, setExpectedDepositAddress] = useState("");
+  const [expectedDepositAmount, setExpectedDepositAmount] = useState("");
   const [paymentReceiptResult, setPaymentReceiptResult] = useState<Awaited<ReturnType<typeof verifyPaymentReceipt>> | null>(null);
   const [paymentReceiptError, setPaymentReceiptError] = useState("");
   const [paymentReceiptBusy, setPaymentReceiptBusy] = useState(false);
@@ -502,13 +504,21 @@ function App() {
       setPaymentReceiptError("Paste an ordinary payment receipt as even-length hexadecimal, up to 128 KiB decoded.");
       return;
     }
+    if (!/^o1[0-9a-z]{20,100}$/.test(expectedDepositAddress.trim())) {
+      setPaymentReceiptError("Enter the expected contract address to bind this receipt to a deposit.");
+      return;
+    }
+    if (!/^(0|[1-9][0-9]*)$/.test(expectedDepositAmount) || BigInt(expectedDepositAmount) > ((1n << 64n) - 1n)) {
+      setPaymentReceiptError("Enter the exact expected deposit amount in μNOID as a canonical u64 decimal string.");
+      return;
+    }
     if (!bridgeSynced) {
       setPaymentReceiptError("Ordinary payment receipt verification requires a connected, synced node.");
       return;
     }
     setPaymentReceiptBusy(true);
     try {
-      const result = await verifyPaymentReceipt(normalized);
+      const result = await verifyPaymentReceipt(normalized, expectedDepositAddress.trim(), expectedDepositAmount);
       setPaymentReceiptResult(result);
       addEvent({
         title: result.valid ? "Payment receipt verified" : "Payment receipt not confirmed",
@@ -858,11 +868,15 @@ function App() {
             </div>
             <div className="panel receipt-verify-panel">
               <div className="panel-head"><div><span className="section-kicker">ORDINARY PAYMENT RECEIPT</span><h3>Verify a funding payment</h3></div><span className="mini-tag">READ ONLY</span></div>
-              <p className="result-note">This is separate from contract-call receipts. Relatch requires a valid Merkle proof, canonical chain inclusion and confirmation. Match the authenticated output owner and amount to the expected contract deposit yourself.</p>
+              <p className="result-note">This is separate from contract-call receipts. Relatch requires a valid Merkle proof, canonical chain inclusion, confirmation, and an authenticated output that exactly matches the expected contract address and amount.</p>
+              <div className="field-row">
+                <label className="field-block"><span>Expected contract address</span><input value={expectedDepositAddress} onChange={(e) => { setExpectedDepositAddress(e.target.value); setPaymentReceiptResult(null); }} placeholder="o1…" spellCheck={false} /></label>
+                <label className="field-block"><span>Expected deposit amount (μNOID)</span><input value={expectedDepositAmount} onChange={(e) => { setExpectedDepositAmount(e.target.value); setPaymentReceiptResult(null); }} placeholder="Exact integer amount" inputMode="numeric" /></label>
+              </div>
               <label className="field-block"><span>Ordinary payment receipt hex</span><textarea value={paymentReceiptHex} onChange={(e) => { setPaymentReceiptHex(e.target.value); setPaymentReceiptResult(null); setPaymentReceiptError(""); }} placeholder="Paste ordinary payment receipt hexadecimal…" spellCheck={false} rows={4} /></label>
               <div className="form-footer"><span>Ordinary payments only · 128 KiB decoded cap</span><button className="btn-primary" onClick={verifyPaymentReceiptOnNode} disabled={paymentReceiptBusy || !bridgeSynced}>{paymentReceiptBusy ? "Verifying…" : "Verify payment receipt"} <ArrowRight size={15} /></button></div>
               {paymentReceiptError && <div className="error-box"><div><CircleAlert size={14} />{paymentReceiptError}</div></div>}
-              {paymentReceiptResult && <div className={paymentReceiptResult.valid ? "validation-result valid" : "validation-result invalid"}>{paymentReceiptResult.valid ? <Check size={16} /> : <CircleAlert size={16} />}<span>{paymentReceiptResult.note}{paymentReceiptResult.authenticated_summary && <><br />Transaction: <code>{String(paymentReceiptResult.authenticated_summary.txid ?? "")}</code>{Array.isArray(paymentReceiptResult.authenticated_summary.outputs) && paymentReceiptResult.authenticated_summary.outputs.map((output: any, index: number) => <span key={index}><br />Output {String(output.slot_index)} · {String(output.amount_micronoid)} μNOID · {String(output.owner)}</span>)}</>}</span></div>}
+              {paymentReceiptResult && <div className={paymentReceiptResult.valid ? "validation-result valid" : "validation-result invalid"}>{paymentReceiptResult.valid ? <Check size={16} /> : <CircleAlert size={16} />}<span>{paymentReceiptResult.note}{paymentReceiptResult.expectedDeposit && <><br />Expected output match: {paymentReceiptResult.expectedDeposit.matched ? "YES" : "NO"}</>}{paymentReceiptResult.authenticated_summary && <><br />Transaction: <code>{String(paymentReceiptResult.authenticated_summary.txid ?? "")}</code>{Array.isArray(paymentReceiptResult.authenticated_summary.outputs) && paymentReceiptResult.authenticated_summary.outputs.map((output: any, index: number) => <span key={index}><br />Output {String(output.slot_index)} · {String(output.amount_micronoid)} μNOID · {String(output.owner)}</span>)}</>}</span></div>}
             </div>
           </section>
         )}
