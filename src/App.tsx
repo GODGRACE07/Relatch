@@ -1,0 +1,394 @@
+import { useMemo, useState } from "react";
+import {
+  Activity,
+  ArrowDownToLine,
+  ArrowLeftRight,
+  ArrowRight,
+  BadgeCheck,
+  BookOpen,
+  Check,
+  ChevronRight,
+  CircleAlert,
+  CircleHelp,
+  Clock3,
+  Command,
+  Copy,
+  Database,
+  FileCheck2,
+  Fingerprint,
+  Gauge,
+  Github,
+  KeyRound,
+  LayoutDashboard,
+  Link2,
+  LockKeyhole,
+  Menu,
+  Network,
+  Plus,
+  Radio,
+  RefreshCw,
+  Search,
+  Shield,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sparkles,
+  Upload,
+  Wallet,
+  X,
+  Zap,
+} from "lucide-react";
+import {
+  canonicalVaultInput,
+  createCandidateRecord,
+  validateTimelockedVaultInput,
+  type CandidateRecord,
+  type TimelockedVaultInput,
+} from "./lib/recovery";
+
+type Page = "overview" | "recover" | "proof" | "carry" | "activity" | "settings";
+type EventItem = { title: string; detail: string; time: string; kind: "draft" | "export" | "check" };
+
+const navigation: { id: Page; label: string; icon: typeof LayoutDashboard; group: string }[] = [
+  { id: "overview", label: "Overview", icon: LayoutDashboard, group: "WORKSPACE" },
+  { id: "recover", label: "Recover", icon: RefreshCw, group: "WORKSPACE" },
+  { id: "proof", label: "Proof", icon: ShieldCheck, group: "WORKSPACE" },
+  { id: "carry", label: "Carry", icon: ArrowLeftRight, group: "WORKSPACE" },
+  { id: "activity", label: "Activity", icon: Activity, group: "RECORDS" },
+  { id: "settings", label: "Settings", icon: SlidersHorizontal, group: "SYSTEM" },
+];
+
+function dateLabel(value: string): string {
+  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+}
+
+async function fingerprint(value: string): Promise<string> {
+  const bytes = new TextEncoder().encode(value);
+  const hash = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(hash)).map((v) => v.toString(16).padStart(2, "0")).join("");
+}
+
+function App() {
+  const [page, setPage] = useState<Page>("overview");
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [owner, setOwner] = useState("");
+  const [unlockHeight, setUnlockHeight] = useState("");
+  const [maxFee, setMaxFee] = useState("");
+  const [candidate, setCandidate] = useState<CandidateRecord | null>(null);
+  const [candidateFingerprint, setCandidateFingerprint] = useState("");
+  const [errors, setErrors] = useState<string[]>([]);
+  const [notice, setNotice] = useState("");
+  const [openingHex, setOpeningHex] = useState("");
+  const [hexResult, setHexResult] = useState<"idle" | "valid" | "invalid">("idle");
+  const [events, setEvents] = useState<EventItem[]>([]);
+  const [copied, setCopied] = useState(false);
+
+  const current = navigation.find((item) => item.id === page)!;
+  const params: TimelockedVaultInput = {
+    owner,
+    unlockHeight: Number(unlockHeight),
+    maxFee: Number(maxFee),
+  };
+  const formattedFee = useMemo(() => {
+    const n = Number(maxFee);
+    return maxFee !== "" && Number.isFinite(n) ? n.toLocaleString() : "—";
+  }, [maxFee]);
+
+  const go = (target: Page) => {
+    setPage(target);
+    setMobileOpen(false);
+    setNotice("");
+  };
+
+  const addEvent = (item: Omit<EventItem, "time">) => {
+    setEvents((old) => [{ ...item, time: new Date().toISOString() }, ...old]);
+  };
+
+  const prepareCandidate = async () => {
+    const validation = validateTimelockedVaultInput(params);
+    setErrors(validation);
+    setNotice("");
+    if (validation.length) return;
+    try {
+      const canonical = canonicalVaultInput(params);
+      const digest = await fingerprint(canonical);
+      const record = createCandidateRecord(params, `draft-${digest.slice(0, 12)}`);
+      setCandidate(record);
+      setCandidateFingerprint(digest);
+      addEvent({ title: "Parameter draft prepared", detail: "timelocked_vault · local only", kind: "draft" });
+      setNotice("Draft prepared locally. No opening has been reconstructed or verified.");
+    } catch {
+      setNotice("The local draft could not be prepared. Check the input and try again.");
+    }
+  };
+
+  const exportCandidate = () => {
+    if (!candidate) return;
+    const payload = JSON.stringify(
+      { ...candidate, inputFingerprint: candidateFingerprint, fingerprintPurpose: "Canonical public input fingerprint only; not a Parano1d commitment." },
+      null,
+      2,
+    );
+    const blob = new Blob([payload], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "relatch-candidate-draft.json";
+    anchor.click();
+    URL.revokeObjectURL(url);
+    addEvent({ title: "Candidate draft exported", detail: "JSON record · no private keys or opening bytes", kind: "export" });
+    setNotice("Candidate draft exported. This file is not an official wallet import file.");
+  };
+
+  const validateHex = () => {
+    const normalized = openingHex.trim().replace(/^0x/i, "").replace(/\s+/g, "");
+    const valid = normalized.length > 0 && normalized.length % 2 === 0 && /^[0-9a-f]+$/i.test(normalized);
+    setHexResult(valid ? "valid" : "invalid");
+    addEvent({
+      title: valid ? "Opening hex syntax checked" : "Opening hex syntax rejected",
+      detail: valid ? "Syntax only · cryptographic verification not performed" : "Input is empty or malformed",
+      kind: "check",
+    });
+  };
+
+  const copyFingerprint = async () => {
+    if (!candidateFingerprint) return;
+    try {
+      await navigator.clipboard.writeText(candidateFingerprint);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setNotice("Clipboard access is unavailable in this browser.");
+    }
+  };
+
+  const Sidebar = (
+    <aside className={`sidebar ${mobileOpen ? "sidebar-open" : ""}`}>
+      <div className="brand">
+        <div className="brand-mark"><Link2 size={21} strokeWidth={2.5} /></div>
+        <div className="brand-name">relatch<span>.</span><small>CONTRACT RECOVERY</small></div>
+        <button className="icon-btn mobile-close" onClick={() => setMobileOpen(false)} aria-label="Close menu"><X size={19} /></button>
+      </div>
+      <div className="workspace-switch">
+        <div className="workspace-avatar">R</div>
+        <div className="workspace-meta"><strong>Personal workspace</strong><span>Local session</span></div>
+        <ChevronRight size={15} className="muted-icon" />
+      </div>
+      {["WORKSPACE", "RECORDS", "SYSTEM"].map((group) => (
+        <div className="nav-group" key={group}>
+          <div className="nav-caption">{group}</div>
+          {navigation.filter((item) => item.group === group).map((item) => {
+            const Icon = item.icon;
+            return (
+              <button key={item.id} className={`nav-item ${page === item.id ? "active" : ""}`} onClick={() => go(item.id)}>
+                <Icon size={17} strokeWidth={1.8} /><span>{item.label}</span>
+                {item.id === "recover" && <span className="nav-dot" />}
+              </button>
+            );
+          })}
+        </div>
+      ))}
+      <div className="sidebar-bottom">
+        <div className="connection-card">
+          <div className="connection-title"><span className="pulse-dot" /> Node connection</div>
+          <strong>Not connected</strong>
+          <p>Live network verification is unavailable until a private node bridge is configured.</p>
+          <button className="connection-link" onClick={() => go("settings")}>Configure connection <ArrowRight size={13} /></button>
+        </div>
+        <div className="sidebar-foot"><Shield size={14} /> Local-first by design <span>v0.1</span></div>
+      </div>
+    </aside>
+  );
+
+  return (
+    <div className="app-shell">
+      {mobileOpen && <button className="mobile-scrim" onClick={() => setMobileOpen(false)} aria-label="Close navigation" />}
+      {Sidebar}
+      <main className="main">
+        <header className="topbar">
+          <div className="topbar-left">
+            <button className="icon-btn mobile-menu" onClick={() => setMobileOpen(true)} aria-label="Open menu"><Menu size={19} /></button>
+            <div className="breadcrumbs"><span>Relatch</span><ChevronRight size={14} /><strong>{current.label}</strong></div>
+          </div>
+          <div className="topbar-right">
+            <div className="network-pill"><span className="offline-dot" /> Node offline</div>
+            <div className="avatar">G</div>
+          </div>
+        </header>
+
+        {page === "overview" && (
+          <section className="page-content">
+            <div className="welcome-row">
+              <div><div className="eyebrow"><span className="eyebrow-line" /> CONTRACT INTELLIGENCE</div><h1>Recover what<br /><em>you can prove.</em></h1><p className="hero-copy">A careful workspace for reconstructing known contract terms, checking evidence, and carrying verified records.</p></div>
+              <div className="hero-ornament"><div className="orbit orbit-one" /><div className="orbit orbit-two" /><div className="orbit-core"><Link2 size={38} /></div><div className="orbit-node node-a" /><div className="orbit-node node-b" /><div className="orbit-node node-c" /></div>
+            </div>
+            <div className="action-strip">
+              <div className="action-icon"><RefreshCw size={18} /></div><div className="action-copy"><strong>Start with what you know</strong><span>Build a constrained parameter draft for a supported contract.</span></div>
+              <button className="btn-primary" onClick={() => go("recover")}>Start recovery <ArrowRight size={15} /></button>
+            </div>
+            <div className="section-heading"><div><span className="section-kicker">YOUR WORKSPACE</span><h2>At a glance</h2></div><span className="subtle-label">Live records only</span></div>
+            <div className="metric-grid">
+              <Metric icon={Fingerprint} label="Draft candidates" value={candidate ? "01" : "00"} note={candidate ? "1 local draft" : "No records yet"} tone="amber" />
+              <Metric icon={BadgeCheck} label="Verified openings" value="—" note="Protocol engine not connected" tone="blue" />
+              <Metric icon={Database} label="Funded instances" value="—" note="Requires a synced node" tone="green" />
+              <Metric icon={FileCheck2} label="Carried records" value={String(events.filter((event) => event.kind === "export").length).padStart(2, "0")} note="Exports from this session" tone="silver" />
+            </div>
+            <div className="overview-grid">
+              <div className="panel workflow-panel">
+                <div className="panel-head"><div><span className="section-kicker">THE RELATCH METHOD</span><h3>Three deliberate steps</h3></div><span className="mini-tag">NO SHORTCUTS</span></div>
+                <WorkflowStep number="01" title="Recover" desc="Constrain known public parameters. Never guess unknown secrets." icon={RefreshCw} />
+                <WorkflowStep number="02" title="Prove" desc="Verify against the official constructor, then inspect live state separately." icon={ShieldCheck} />
+                <WorkflowStep number="03" title="Carry" desc="Export compatible openings and receipts only after format validation." icon={ArrowLeftRight} last />
+              </div>
+              <div className="panel status-panel">
+                <div className="panel-head"><div><span className="section-kicker">SYSTEM STATUS</span><h3>Trust, not assumptions</h3></div><span className="status-indicator"><span /> OFFLINE</span></div>
+                <StatusLine label="Browser workspace" value="Ready" good />
+                <StatusLine label="Recovery model" value="Input draft only" />
+                <StatusLine label="Protocol constructor" value="Not integrated" />
+                <StatusLine label="Parano1d node" value="Not connected" />
+                <StatusLine label="Official wallet import" value="Not validated" />
+                <div className="status-note"><CircleAlert size={15} /> No chain or wallet claims are made until verified.</div>
+              </div>
+            </div>
+            <div className="bottom-note"><LockKeyhole size={14} /> Relatch does not request seed phrases or private keys. A public contract opening is not spending authority.</div>
+          </section>
+        )}
+
+        {page === "recover" && (
+          <section className="page-content">
+            <PageIntro kicker="RECOVERY WORKSPACE" title={<>Reconstruct with<br /><em>known constraints.</em></>} desc="Start by entering the public parameters you already know. Relatch will prepare a local record without inventing missing values." />
+            <div className="two-column recover-layout">
+              <div className="panel form-panel">
+                <div className="panel-head"><div><span className="section-kicker">STEP 01 / PARAMETERS</span><h3>Contract details</h3></div><span className="mini-tag">LOCAL ONLY</span></div>
+                <label className="field-label">Contract template <span>SUPPORTED</span></label>
+                <div className="template-card selected"><div className="template-icon"><LockKeyhole size={18} /></div><div><strong>Timelocked vault</strong><span>Owner · Unlock height · Maximum fee</span></div><Check size={17} className="selected-check" /></div>
+                <div className="field-block"><label htmlFor="owner">Known public owner address</label><input id="owner" value={owner} onChange={(e) => setOwner(e.target.value)} placeholder="Paste the public owner address" autoComplete="off" spellCheck={false} /><small>Public contract parameter only. Never enter a private key or seed phrase.</small></div>
+                <div className="field-row">
+                  <div className="field-block"><label htmlFor="unlock">Unlock height</label><input id="unlock" inputMode="numeric" type="number" min="1" step="1" value={unlockHeight} onChange={(e) => setUnlockHeight(e.target.value)} placeholder="e.g. 446900" /></div>
+                  <div className="field-block"><label htmlFor="fee">Maximum fee</label><input id="fee" inputMode="numeric" type="number" min="0" step="1" value={maxFee} onChange={(e) => setMaxFee(e.target.value)} placeholder="e.g. 250" /></div>
+                </div>
+                {errors.length > 0 && <div className="error-box">{errors.map((error) => <div key={error}><CircleAlert size={14} />{error}</div>)}</div>}
+                <div className="form-footer"><span><Shield size={14} /> Inputs stay in this browser session</span><button className="btn-primary" onClick={prepareCandidate}>Prepare draft <ArrowRight size={15} /></button></div>
+              </div>
+              <div className="panel guide-panel">
+                <div className="guide-symbol"><Search size={21} /></div><span className="section-kicker">WHAT HAPPENS NEXT</span><h3>Bounded means<br />no blind guessing.</h3><p>Relatch uses only parameters you can support. The official Parano1d constructor must be integrated before candidate openings can be derived or commitment-matched.</p>
+                <div className="guide-list"><div><span>01</span> Validate known public values</div><div><span>02</span> Prepare a traceable local draft</div><div><span>03</span> Connect the official protocol engine</div></div>
+                <div className="warning-note"><CircleAlert size={15} /> This build does not yet reconstruct opening bytes or identify funded instances.</div>
+              </div>
+            </div>
+            {candidate && <div className="panel candidate-panel">
+              <div className="candidate-top"><div><span className="section-kicker">LOCAL RESULT</span><h3>Parameter draft prepared</h3></div><span className="draft-badge"><span /> DRAFT · UNVERIFIED</span></div>
+              <div className="candidate-fields"><div><span>OWNER</span><strong>{candidate.input.owner}</strong></div><div><span>UNLOCK HEIGHT</span><strong>{candidate.input.unlockHeight.toLocaleString()}</strong></div><div><span>MAXIMUM FEE</span><strong>{candidate.input.maxFee.toLocaleString()}</strong></div></div>
+              <div className="fingerprint-row"><div><span>LOCAL INPUT FINGERPRINT <i>Not a contract commitment</i></span><code>{candidateFingerprint}</code></div><button className="btn-secondary" onClick={copyFingerprint}>{copied ? <Check size={14} /> : <Copy size={14} />}{copied ? "Copied" : "Copy"}</button></div>
+              <div className="candidate-bottom"><p>{candidate.notice}</p><button className="btn-secondary" onClick={exportCandidate}><ArrowDownToLine size={14} /> Export draft</button></div>
+            </div>}
+            {notice && <div className="inline-notice"><CircleAlert size={15} />{notice}</div>}
+          </section>
+        )}
+
+        {page === "proof" && (
+          <section className="page-content">
+            <PageIntro kicker="VERIFICATION WORKSPACE" title={<>Evidence before<br /><em>confidence.</em></>} desc="A valid byte string, a matching commitment, a funded contract instance, and a verified receipt are different things." />
+            <div className="proof-grid">
+              <div className="panel proof-input-panel">
+                <div className="panel-head"><div><span className="section-kicker">LOCAL FORMAT CHECK</span><h3>Inspect opening bytes</h3></div><span className="mini-tag">SYNTAX ONLY</span></div>
+                <label className="field-block"><span>Public opening hex</span><textarea value={openingHex} onChange={(e) => { setOpeningHex(e.target.value); setHexResult("idle"); }} placeholder="Paste hexadecimal opening bytes..." spellCheck={false} rows={7} /></label>
+                <div className="form-footer"><span>No private keys accepted</span><button className="btn-primary" onClick={validateHex}>Check hex syntax <ArrowRight size={15} /></button></div>
+                {hexResult !== "idle" && <div className={`validation-result ${hexResult}`}>{hexResult === "valid" ? <Check size={16} /> : <CircleAlert size={16} />}{hexResult === "valid" ? "Hex syntax is valid. No contract verification was performed." : "Invalid hex input. Use an even number of hexadecimal characters."}</div>}
+              </div>
+              <div className="panel proof-status-panel">
+                <div className="panel-head"><div><span className="section-kicker">VERIFICATION PIPELINE</span><h3>Proof stages</h3></div></div>
+                <ProofStage icon={Check} title="Hex syntax" desc="Local character and byte-pair check" state={hexResult === "valid" ? "complete" : "waiting"} />
+                <ProofStage icon={Fingerprint} title="Commitment match" desc="Requires official Parano1d constructor" state="blocked" />
+                <ProofStage icon={Network} title="Live instance lookup" desc="Requires a synchronized private node" state="blocked" />
+                <ProofStage icon={FileCheck2} title="Receipt verification" desc="Requires an actual exported receipt" state="blocked" last />
+                <div className="warning-note"><LockKeyhole size={15} /> Syntax validation is not cryptographic proof and does not establish funding or spendability.</div>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {page === "carry" && (
+          <section className="page-content">
+            <PageIntro kicker="PORTABILITY WORKSPACE" title={<>Carry only what<br /><em>holds up.</em></>} desc="Prepare portable records without pretending that an internal draft is an official Parano1d wallet file." />
+            <div className="carry-grid">
+              <div className="panel carry-card">
+                <div className="carry-icon amber"><ArrowDownToLine size={21} /></div><span className="section-kicker">EXPORT</span><h3>Candidate draft</h3><p>Export a versioned Relatch JSON record containing public parameters and an input fingerprint. It is not an official wallet import file.</p>
+                <div className="carry-meta"><span>Format</span><strong>relatch.candidate.v1</strong></div><button className="btn-primary full" disabled={!candidate} onClick={exportCandidate}><ArrowDownToLine size={15} /> Export candidate JSON</button>
+                {!candidate && <small className="disabled-hint">Prepare a draft in Recover first.</small>}
+              </div>
+              <div className="panel carry-card">
+                <div className="carry-icon blue"><Upload size={21} /></div><span className="section-kicker">IMPORT</span><h3>Receipt file</h3><p>Receipt verification will be enabled when the official Parano1d receipt schema and verifier are connected.</p>
+                <div className="carry-meta"><span>Current state</span><strong className="muted-value">Not integrated</strong></div><button className="btn-secondary full" disabled><Upload size={15} /> Receipt import unavailable</button>
+              </div>
+              <div className="panel carry-card">
+                <div className="carry-icon silver"><Wallet size={21} /></div><span className="section-kicker">WALLET HANDOFF</span><h3>Official wallet file</h3><p>Wallet compatibility must be tested by importing an exported file in the official wallet. No compatibility claim is made yet.</p>
+                <div className="carry-meta"><span>Validation</span><strong className="muted-value">Pending integration test</strong></div><button className="btn-secondary full" disabled><FileCheck2 size={15} /> Not yet validated</button>
+              </div>
+            </div>
+            <div className="bottom-note"><Shield size={14} /> Exported files never contain seed phrases, private keys, or node credentials.</div>
+          </section>
+        )}
+
+        {page === "activity" && (
+          <section className="page-content">
+            <PageIntro kicker="AUDIT TRAIL" title={<>Every action has<br /><em>a record.</em></>} desc="Events from this browser session appear here. This is not a chain explorer or an on-chain activity feed." />
+            <div className="panel activity-panel">
+              <div className="panel-head"><div><span className="section-kicker">SESSION HISTORY</span><h3>Recent activity</h3></div><span className="mini-tag">{events.length} EVENTS</span></div>
+              {events.length === 0 ? <EmptyState icon={Activity} title="No activity yet" text="Prepare a candidate draft or run a local syntax check to create the first session event." action={() => go("recover")} actionLabel="Start recovery" /> :
+                <div className="event-list">{events.map((event, index) => <div className="event-row" key={`${event.time}-${index}`}><div className={`event-icon ${event.kind}`}>{event.kind === "draft" ? <RefreshCw size={16} /> : event.kind === "export" ? <ArrowDownToLine size={16} /> : <FileCheck2 size={16} />}</div><div className="event-copy"><strong>{event.title}</strong><span>{event.detail}</span></div><time>{dateLabel(event.time)}</time></div>)}</div>}
+            </div>
+          </section>
+        )}
+
+        {page === "settings" && (
+          <section className="page-content">
+            <PageIntro kicker="PREFERENCES & CONNECTIONS" title={<>Your environment,<br /><em>your control.</em></>} desc="Configure the integration boundary. Node access stays on a private bridge and is not exposed to the browser." />
+            <div className="settings-grid">
+              <div className="panel settings-panel">
+                <div className="panel-head"><div><span className="section-kicker">NETWORK</span><h3>Parano1d node</h3></div><span className="offline-tag"><span /> DISCONNECTED</span></div>
+                <div className="setting-callout"><div className="setting-icon"><Network size={20} /></div><div><strong>No node connected</strong><p>Live state queries are disabled. A secure bridge, protocol version check, and synchronization check are required.</p></div></div>
+                <div className="settings-row"><span>RPC access</span><strong>Not configured</strong></div>
+                <div className="settings-row"><span>Contract protocol</span><strong>Not detected</strong></div>
+                <div className="settings-row"><span>Sync status</span><strong>Unknown</strong></div>
+                <div className="security-callout"><LockKeyhole size={16} /><span>Never expose node owner RPC directly to the public internet. Do not add secrets to VITE_ environment variables.</span></div>
+              </div>
+              <div className="panel settings-panel">
+                <div className="panel-head"><div><span className="section-kicker">PRIVACY</span><h3>Local session</h3></div><span className="safe-tag"><ShieldCheck size={12} /> SAFE DEFAULTS</span></div>
+                <SettingsLine title="Private key collection" value="Never" />
+                <SettingsLine title="Seed phrase collection" value="Never" />
+                <SettingsLine title="Candidate persistence" value="Session memory" />
+                <SettingsLine title="Node credentials in browser" value="Not permitted" />
+                <div className="security-callout"><Shield size={16} /><span>Closing or refreshing this tab clears the current in-memory candidate and activity list.</span></div>
+              </div>
+            </div>
+          </section>
+        )}
+        <footer className="main-footer"><span>RELATCH © 2027</span><span>RECOVER <i>·</i> PROVE <i>·</i> CARRY</span><a href="https://github.com/GODGRACE07/Relatch" target="_blank" rel="noreferrer">SOURCE <Github size={13} /></a></footer>
+      </main>
+    </div>
+  );
+}
+
+function Metric({ icon: Icon, label, value, note, tone }: { icon: typeof Gauge; label: string; value: string; note: string; tone: string }) {
+  return <div className="metric-card"><div className={`metric-icon ${tone}`}><Icon size={17} /></div><span className="metric-label">{label}</span><strong className="metric-value">{value}</strong><span className="metric-note">{note}</span></div>;
+}
+function WorkflowStep({ number, title, desc, icon: Icon, last = false }: { number: string; title: string; desc: string; icon: typeof RefreshCw; last?: boolean }) {
+  return <div className={`workflow-step ${last ? "last" : ""}`}><span className="workflow-number">{number}</span><div className="workflow-icon"><Icon size={17} /></div><div><strong>{title}</strong><p>{desc}</p></div><ChevronRight size={16} className="workflow-arrow" /></div>;
+}
+function StatusLine({ label, value, good = false }: { label: string; value: string; good?: boolean }) {
+  return <div className="status-line"><span>{label}</span><strong className={good ? "good-text" : ""}>{good && <Check size={13} />}{value}</strong></div>;
+}
+function PageIntro({ kicker, title, desc }: { kicker: string; title: React.ReactNode; desc: string }) {
+  return <div className="page-intro"><div className="eyebrow"><span className="eyebrow-line" /> {kicker}</div><h1>{title}</h1><p>{desc}</p></div>;
+}
+function ProofStage({ icon: Icon, title, desc, state, last = false }: { icon: typeof Check; title: string; desc: string; state: "complete" | "waiting" | "blocked"; last?: boolean }) {
+  return <div className={`proof-stage ${last ? "last" : ""}`}><div className={`proof-stage-icon ${state}`}>{state === "complete" ? <Check size={15} /> : <Icon size={15} />}</div><div><strong>{title}</strong><span>{desc}</span></div><span className={`stage-state ${state}`}>{state === "complete" ? "CHECKED" : state === "blocked" ? "BLOCKED" : "WAITING"}</span></div>;
+}
+function SettingsLine({ title, value }: { title: string; value: string }) {
+  return <div className="settings-row"><span>{title}</span><strong>{value}</strong></div>;
+}
+function EmptyState({ icon: Icon, title, text, action, actionLabel }: { icon: typeof Activity; title: string; text: string; action: () => void; actionLabel: string }) {
+  return <div className="empty-state"><div className="empty-icon"><Icon size={22} /></div><strong>{title}</strong><p>{text}</p><button className="btn-secondary" onClick={action}>{actionLabel} <ArrowRight size={14} /></button></div>;
+}
+
+export default App;
