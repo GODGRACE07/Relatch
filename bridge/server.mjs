@@ -710,7 +710,21 @@ export function createBridgeServer({
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const rpcUrl = process.env.PARANO1D_RPC_URL ?? DEFAULT_RPC_URL;
-  const server = createBridgeServer({ rpcUrl });
+  const configuredOrigins = (process.env.RELATCH_ALLOWED_ORIGINS ?? "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean)
+    .map((value) => {
+      const parsed = new URL(value);
+      if (!["http:", "https:"].includes(parsed.protocol) || parsed.origin !== value || parsed.username || parsed.password) {
+        throw new Error("RELATCH_ALLOWED_ORIGINS must be a comma-separated list of exact HTTP(S) origins without paths or credentials.");
+      }
+      return parsed.origin;
+    });
+  const server = createBridgeServer({
+    rpcUrl,
+    allowedOrigins: [...new Set([...DEFAULT_ORIGINS, ...configuredOrigins])],
+  });
   server.listen(8787, "127.0.0.1", () => {
     process.stdout.write("Relatch bridge listening on 127.0.0.1:8787 (loopback only).\n");
   });
