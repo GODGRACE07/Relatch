@@ -56,7 +56,7 @@ export default function TemplateRecoveryPanel({ connected, onFound }: { connecte
     try {
       const response = await searchTemplateCandidates({ definition, ranges: candidateRanges, targetAddress: targetAddress.trim(), limit: 128 });
       setResult(response);
-      if (response.matches[0]) onFound(response.matches[0].opening_hex, response.matches[0].address);
+
     } catch (e) {
       setError(e instanceof Error ? e.message : "The local node search failed.");
     } finally { setBusy(false); }
@@ -81,5 +81,6 @@ export default function TemplateRecoveryPanel({ connected, onFound }: { connecte
     {!connected && <div className="warning-note">Connect the local Parano1d bridge before running recovery.</div>}
     {error && <div className="error-box"><div><CircleAlert size={14} />{error}</div></div>}
     {result && <div className={result.matches.length ? "validation-result valid" : "validation-result invalid"}>{result.matches.length ? <Check size={15} /> : <CircleAlert size={15} />}<span>{result.note}<br />{result.checkedCandidates} candidate(s) checked.</span></div>}
+    {result?.matches[0] && <div className="match-row"><div><span>EXACT OFFICIAL CONSTRUCTOR MATCH</span><strong>{result.matches[0].address}</strong><code>{result.matches[0].opening_hex.slice(0, 44)}…</code></div><button className="btn-primary" onClick={() => onFound(result.matches[0].opening_hex, result.matches[0].address)}>Inspect opening <ArrowRight size={14} /></button></div>}
   </div>;
 }
