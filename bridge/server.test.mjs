@@ -56,12 +56,16 @@ test("loopback bridge exposes the official health, recovery, opening, State and 
   const targetAddress = "o1abcdefghijklmnopqrstuvwxyz1234567890";
   const openingHex = "ab".repeat(699);
   let observedVaultDefinition = null;
+  let observedPaymentDefinition = null;
   let reorgDetected = false;
   let paymentReceiptCanonical = true;
   const fakeFetch = async (_url, init) => {
     const request = parseLosslessJson(init.body);
     calls.push(request.method);
-    if (request.method === "paranoid_createObject") observedVaultDefinition = request.params[0];
+    if (request.method === "paranoid_createObject") {
+      if (request.params[0]?.kind === "timelocked_vault") observedVaultDefinition = request.params[0];
+      if (request.params[0]?.kind === "refundable_payment") observedPaymentDefinition = request.params[0];
+    }
     const results = {
       paranoid_getContractProtocol: { abi_version: 3, runtime_available: true, tip_height: 900 },
       paranoid_getChainInfo: { height: 900, best_hash: "tip-hash" },
@@ -116,6 +120,25 @@ test("loopback bridge exposes the official health, recovery, opening, State and 
     assert.ok(isLosslessNumber(observedVaultDefinition.max_fee_micronoid));
     assert.equal(observedVaultDefinition.unlock_height.toString(), "9007199254740993");
     assert.equal(observedVaultDefinition.max_fee_micronoid.toString(), "9007199254740994");
+
+    const paymentRecovery = await fetch("http://127.0.0.1:8787/api/recover/payment", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        payer: targetAddress,
+        payee: targetAddress,
+        targetAddress,
+        expiryHeight: { from: "9007199254740993", to: "9007199254740993", step: "1" },
+        maxFee: { from: "9007199254740994", to: "9007199254740994", step: "1" },
+      }),
+    }).then((r) => r.json());
+    assert.equal(paymentRecovery.status, "match_found");
+    assert.equal(paymentRecovery.checkedCandidates, 1);
+    assert.equal(paymentRecovery.matches[0].expiry_height, "9007199254740993");
+    assert.equal(observedPaymentDefinition.kind, "refundable_payment");
+    assert.ok(isLosslessNumber(observedPaymentDefinition.expiry_height));
+    assert.ok(isLosslessNumber(observedPaymentDefinition.max_fee_micronoid));
+    assert.equal(observedPaymentDefinition.expiry_height.toString(), "9007199254740993");
 
     const opening = await fetch("http://127.0.0.1:8787/api/verify/opening", {
       method: "POST",
