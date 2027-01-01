@@ -50,3 +50,113 @@ test("normalizes unsafe RPC integers to exact decimal strings", () => {
   assert.equal(normalized.slot_index, 64);
   assert.equal(normalized.small, 42);
 });
+
+test("loopback bridge exposes the official health, recovery, opening, State and receipt routes", async () => {
+  const calls = [];
+  const targetAddress = "o1abcdefghijklmnopqrstuvwxyz1234567890";
+  const openingHex = "ab".repeat(699);
+  const fakeFetch = async (_url, init) => {
+    const request = JSON.parse(init.body);
+    calls.push(request.method);
+    const results = {
+      paranoid_getContractProtocol: { abi_version: 3, runtime_available: true, tip_height: 900 },
+      paranoid_getChainInfo: { height: 900, best_hash: "tip-hash" },
+      paranoid_getNodeStatus: { synced: true, sync_stage: "tip" },
+      paranoid_createObject: { address: targetAddress, opening_hex: openingHex, abi_version: 3, code_id: "code" },
+      paranoid_getObjectInstances: { address: targetAddress, height: 900, tip_hash: "tip-hash", slots: [], next_slot: null },
+      paranoid_verifyObjectReceipt: { valid: true, height: 100, txid: "receipt-tx", terminal: false, authority: targetAddress },
+    };
+    return new Response(JSON.stringify({ jsonrpc: "2.0", id: request.id, result: results[request.method] }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+
+  const server = createBridgeServer({ fetchImpl: fakeFetch });
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(8787, "127.0.0.1", resolve);
+  });
+
+  try {
+    const health = await fetch("http://127.0.0.1:8787/api/health").then((r) => r.json());
+    assert.equal(health.connected, true);
+    assert.equal(health.node.synced, true);
+    assert.equal(health.node.syncStage, "tip");
+
+    const recovery = await fetch("http://127.0.0.1:8787/api/recover/vault", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        owner: targetAddress,
+        targetAddress,
+        unlockHeight: { from: "42", to: "42", step: "1" },
+        maxFee: { from: "0", to: "0", step: "1" },
+      }),
+    }).then((r) => r.json());
+    assert.equal(recovery.status, "match_found");
+    assert.equal(recovery.checkedCandidates, 1);
+    assert.equal(recovery.matches[0].opening_hex, openingHex);
+
+    const opening = await fetch("http://127.0.0.1:8787/api/verify/opening", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ openingHex }),
+    }).then((r) => r.json());
+    assert.equal(opening.valid, true);
+    assert.equal(opening.address, targetAddress);
+
+    const instances = await fetch("http://127.0.0.1:8787/api/instances", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ openingHex, fromSlot: 0, limit: 64 }),
+    }).then((r) => r.json());
+    assert.equal(instances.height, 900);
+    assert.equal(instances.tip_hash, "tip-hash");
+
+    const receipt = await fetch("http://127.0.0.1:8787/api/verify/receipt", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ receiptHex: "cd".repeat(64) }),
+    }).then((r) => r.json());
+    assert.equal(receipt.valid, true);
+    assert.equal(receipt.txid, "receipt-tx");
+
+    assert.ok(calls.includes("paranoid_getNodeStatus"));
+    assert.ok(calls.includes("paranoid_createObject"));
+    assert.ok(calls.includes("paranoid_getObjectInstances"));
+    assert.ok(calls.includes("paranoid_verifyObjectReceipt"));
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("bridge rejects State queries unless the node reports synced", async () => {
+  const fakeFetch = async (_url, init) => {
+    const request = JSON.parse(init.body);
+    const result = request.method === "paranoid_getNodeStatus"
+      ? { synced: false, sync_stage: "state" }
+      : {};
+    return new Response(JSON.stringify({ jsonrpc: "2.0", id: request.id, result }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+  const server = createBridgeServer({ fetchImpl: fakeFetch });
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(8787, "127.0.0.1", resolve);
+  });
+  try {
+    const response = await fetch("http://127.0.0.1:8787/api/instances", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ openingHex: "ab".repeat(699), fromSlot: 0, limit: 64 }),
+    });
+    const payload = await response.json();
+    assert.equal(response.status, 409);
+    assert.match(payload.error, /not synced/);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
