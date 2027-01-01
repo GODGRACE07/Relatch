@@ -146,17 +146,24 @@ async function main() {
       unlock_height: new LosslessNumber(unlockHeight.toString()),
       max_fee_micronoid: new LosslessNumber(maxFee.toString()),
     }]);
-    if (
-      typeof created?.address !== "string" ||
-      typeof created?.opening_hex !== "string" ||
-      created.opening_hex.length !== 1398 ||
-      created.abi_version !== 3
-    ) {
-      throw new Error("The official node constructor did not return a canonical ABI 3, 699-byte opening.");
+    // parseLosslessJson deliberately wraps JSON integers in LosslessNumber.
+    // Compare ABI versions losslessly instead of strict-comparing the wrapper to JS number 3.
+    const createdAbiVersion = String(created?.abi_version ?? "");
+    const constructorFailures = [];
+    if (typeof created?.address !== "string") constructorFailures.push("address is not a string");
+    if (typeof created?.opening_hex !== "string") constructorFailures.push("opening_hex is not a string");
+    if (typeof created?.opening_hex === "string" && created.opening_hex.length !== 1398) {
+      constructorFailures.push(`opening_hex length is ${created.opening_hex.length}, expected 1398`);
+    }
+    if (createdAbiVersion !== "3") {
+      constructorFailures.push(`abi_version is ${createdAbiVersion || "missing"}, expected 3`);
+    }
+    if (constructorFailures.length) {
+      throw new Error(`The official node constructor response failed validation: ${constructorFailures.join("; ")}. Response keys: ${Object.keys(created ?? {}).join(", ") || "none"}.`);
     }
     report.testContract = {
       address: created.address,
-      abiVersion: created.abi_version,
+      abiVersion: createdAbiVersion,
       unlockHeight: unlockHeight.toString(),
       maxFeeMicronoid: maxFee.toString(),
       openingBytes: created.opening_hex.length / 2,
