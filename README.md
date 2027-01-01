@@ -9,7 +9,7 @@ Relatch is a local-first companion for reconstructing constrained Parano1d contr
 ## Product scope
 
 - **Recover:** bounded candidate generation for supported standard contracts, beginning with `timelocked_vault`.
-- **Prove:** verify a candidate with the official Parano1d contract constructor and, when connected to a synchronized node, inspect matching live instances separately.
+- **Prove:** validate a 699-byte opening with the official Parano1d ABI, inspect matching live State instances on a synced node, and verify contract receipts separately.
 - **Carry:** export a wallet-compatible contract opening and available receipts. Receipt verification is distinct from live-state verification.
 
 ## Development status
@@ -20,7 +20,7 @@ This repository is the clean implementation workspace. Features are marked as im
 
 - React + TypeScript + Vite
 - Local-first browser UI
-- A separately deployed Node.js bridge for node RPC access
+- A local Node.js bridge for loopback node RPC access
 - Official Parano1d node RPC and contract APIs
 
 ## Safety principles
@@ -37,6 +37,8 @@ Requirements: Node.js 20 or newer.
 
 ```bash
 npm install
+npm run bridge
+# In another terminal:
 npm run dev
 ```
 
