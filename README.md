@@ -50,3 +50,33 @@ npm run integration:node
 ```
 
 For the live-node and official GUI wallet check, follow [docs/live-node-verification.md](docs/live-node-verification.md). See [docs/architecture.md](docs/architecture.md), [docs/security.md](docs/security.md), and [docs/parano1d-integration.md](docs/parano1d-integration.md).
+
+## Deployment
+
+Relatch has two deliberately separate parts:
+
+- The React frontend can be published as a static Cloudflare Pages site.
+- The Parano1d JSON-RPC bridge must remain on the user's own computer and binds only to `127.0.0.1:8787`. It connects to the local node at `127.0.0.1:9601`. Do not deploy the bridge or expose the node RPC publicly.
+
+For Cloudflare Pages, authenticate Wrangler with your Cloudflare account, then build and deploy:
+
+```powershell
+$env:VITE_RELATCH_BRIDGE_URL = "http://127.0.0.1:8787"
+npm run deploy:pages
+```
+
+After the first Pages deployment, copy its exact HTTPS origin (for example, `https://relatch.pages.dev`). On the computer running the local bridge, set that origin in the private environment before starting the bridge:
+
+```powershell
+$env:RELATCH_ALLOWED_ORIGINS = "https://relatch.pages.dev"
+npm run bridge
+```
+
+Keep the bridge and Parano1d node running locally. The hosted frontend must be allowed by the browser to access loopback services; browser local-network permissions and mixed-content policies can vary. If the browser blocks that connection, use the fully local workflow instead:
+
+```powershell
+npm install
+npm run start
+```
+
+Then open `http://127.0.0.1:5173`. This local workflow is the reference deployment and does not depend on browser cross-origin loopback access. Cloudflare Pages publishes only the frontend; it does not make your local node available to other people.
