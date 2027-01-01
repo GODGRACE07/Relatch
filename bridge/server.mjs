@@ -161,19 +161,21 @@ export function createBridgeServer({
     const url = new URL(request.url ?? "/", "http://127.0.0.1:8787");
     try {
       if (request.method === "GET" && url.pathname === "/api/health") {
-        const [protocolResult, chainResult] = await Promise.allSettled([
+        const [protocolResult, chainResult, statusResult] = await Promise.allSettled([
           rpcCall("paranoid_getContractProtocol", []),
           rpcCall("paranoid_getChainInfo", []),
+          rpcCall("paranoid_getNodeStatus", []),
         ]);
-        if (protocolResult.status === "rejected" || chainResult.status === "rejected") {
+        if (protocolResult.status === "rejected" || chainResult.status === "rejected" || statusResult.status === "rejected") {
           return sendJson(response, 503, {
             connected: false,
             node: null,
-            message: "The local Parano1d node did not answer both read-only status requests.",
+            message: "The local Parano1d node did not answer all three read-only health requests.",
           }, origin);
         }
         const protocol = protocolResult.value;
         const chain = chainResult.value;
+        const status = statusResult.value;
         return sendJson(response, 200, {
           connected: true,
           node: {
@@ -182,6 +184,8 @@ export function createBridgeServer({
             protocolTipHeight: String(protocol.tip_height ?? ""),
             chainHeight: String(chain.height ?? ""),
             tipHash: chain.best_hash ?? null,
+            synced: status.synced === true,
+            syncStage: status.sync_stage ?? "unknown",
           },
           checkedAt: new Date().toISOString(),
         }, origin);
