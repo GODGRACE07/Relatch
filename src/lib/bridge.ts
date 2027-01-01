@@ -82,6 +82,35 @@ export function fetchObjectInstances(openingHex: string, fromSlot = 0, limit = 6
   });
 }
 
+export interface RefundablePaymentSearchRequest {
+  payer: string;
+  payee: string;
+  targetAddress: string;
+  expiryHeight: { from: string; to: string; step: string };
+  maxFee: { from: string; to: string; step: string };
+  limit?: number;
+}
+
+export interface RefundablePaymentSearchResult {
+  status: "match_found" | "no_match_within_bounds";
+  checkedCandidates: number;
+  matches: Array<{
+    address: string;
+    opening_hex: string;
+    expiry_height: string;
+    max_fee_micronoid: string;
+    abi_version: number | null;
+  }>;
+  note: string;
+}
+
+export function searchRefundablePaymentCandidates(input: RefundablePaymentSearchRequest): Promise<RefundablePaymentSearchResult> {
+  return requestJson<RefundablePaymentSearchResult>("/api/recover/payment", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
 export interface RestoredOpening {
   restored: true;
   address: string;
