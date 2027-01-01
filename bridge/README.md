@@ -7,7 +7,7 @@ The bridge is a deliberately narrow local adapter. It binds only to `127.0.0.1:8
 Run the bridge on the same machine/container as the Parano1d node:
 
 ```bash
-node bridge/server.mjs
+npm run bridge
 ```
 
 Optional configuration:
