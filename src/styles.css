@@ -56,3 +56,17 @@
 .orbit-core{width:72px;height:72px}
 @media(max-width:900px){.chain-scene{transform:scale(.85)}}
 @media(max-width:700px){.chain-scene{display:none}}
+
+
+/* All-template recovery layout */
+.template-recovery-panel { margin-top: 22px; }
+.template-field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+.template-range-toggle { display: flex; align-items: center; gap: 7px; margin-top: 8px; color: var(--muted, #98a3b3); font-size: 12px; cursor: pointer; }
+.template-range-toggle input { accent-color: #d4a85d; }
+.template-range-fields { display: grid; grid-template-columns: 1fr 0.7fr; gap: 8px; margin-top: 8px; }
+.template-range-fields input { min-width: 0; width: 100%; }
+.template-recovery-panel select { width: 100%; min-height: 44px; border: 1px solid var(--line, rgba(255,255,255,.12)); border-radius: 10px; padding: 0 12px; color: inherit; background: var(--surface, #111a29); }
+@media (max-width: 640px) {
+  .template-field-grid { grid-template-columns: minmax(0, 1fr); }
+  .template-range-fields { grid-template-columns: 1fr 1fr; }
+}
