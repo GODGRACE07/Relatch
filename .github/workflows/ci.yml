@@ -35,11 +35,20 @@ jobs:
 
       - name: Package source archive
         run: git archive --format=zip --output=Relatch-source.zip HEAD
+      - name: Package deploy-ready release bundle
+        run: zip -r Relatch-deploy.zip . -x ".git/*" "node_modules/*" "coverage/*" "artifacts/*" "Relatch-source.zip" "Relatch-deploy.zip"
       - name: Upload source archive
         uses: actions/upload-artifact@v7
         with:
           name: relatch-source
           path: Relatch-source.zip
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload deploy-ready bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: relatch-deploy
+          path: Relatch-deploy.zip
           if-no-files-found: error
           retention-days: 7
 
