@@ -14,7 +14,7 @@ Relatch is a local-first companion for reconstructing constrained Parano1d contr
 
 ## Development status
 
-The repository includes a responsive client, a loopback-only Node bridge, bounded constructor search, ABI validation, live State paging, contract receipt verification, and official shared-file preview/import routes. GitHub Actions verifies TypeScript, tests and the production build. A live v2.1+ node scenario and an actual official GUI wallet F7 round-trip are still required before claiming end-to-end wallet compatibility.
+The repository includes a responsive client, a loopback-only Node bridge, bounded constructor search, ABI validation, live State paging, contract receipt verification, and official shared-file preview/import routes. GitHub Actions verifies TypeScript, tests and the production build. A repeatable live-node probe is included as `npm run integration:node`. It tests against a synced local v2.1+ node. The final official GUI wallet file acceptance remains a manual desktop check because the GUI runs on your machine.
 
 ## Stack
 
@@ -46,6 +46,7 @@ Run checks:
 npm run typecheck
 npm run test
 npm run build
+npm run integration:node
 ```
 
-See [docs/architecture.md](docs/architecture.md), [docs/security.md](docs/security.md), and [docs/parano1d-integration.md](docs/parano1d-integration.md).
+For the live-node and official GUI wallet check, follow [docs/live-node-verification.md](docs/live-node-verification.md). See [docs/architecture.md](docs/architecture.md), [docs/security.md](docs/security.md), and [docs/parano1d-integration.md](docs/parano1d-integration.md).
