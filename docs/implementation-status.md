@@ -19,7 +19,7 @@ This document separates implemented source, automated test evidence, and tests t
 | Shared-file v1 export, preview and watch-only import | Implemented; live preview/import passed | The user confirmed that the official F7 GUI accepted the exported v1 file and listed it under MY CONTRACTS on 2027-01-01. This remains user-confirmed evidence. |
 | Shared-file attached contract-call receipt | Implemented in source | Receipt must verify and bind the exact original or successor opening. A positive attached-call-receipt fixture remains pending. |
 | Shared-file funding receipt attachment | Not supported | Ordinary funding receipts are verified through the separate payment-receipt workflow. The shared file currently accepts contract-call receipts only. |
-| Local RPC bridge security | Implemented in source | Node RPC is loopback-only; bridge host binding and allowed origins are constrained; request bodies, methods, ranges and receipt sizes are bounded. Private-network CORS preflight support was added; latest CI verification is pending. |
+| Local RPC bridge security | Implemented in source | Node RPC is loopback-only; bridge host binding and allowed origins are constrained; request bodies, methods, ranges and receipt sizes are bounded. Private-network CORS preflight support is covered by the passing CI run #166. |
 | Cloudflare Pages frontend configuration | Implemented, not deployed | Static frontend build and Wrangler Pages configuration are present. The local bridge and Parano1d node remain on the user's computer and are never deployed. Hosted-to-loopback browser permission behavior still needs a real browser test. |
 
 ## What Relatch currently does
@@ -38,9 +38,13 @@ That original test contract was deliberately unfunded. Its zero-slot State resul
 
 The live-node integration harness has since been extended to test all six template constructors, exact bounded reconstruction, individual slot status and local State/activity journals. Those new checks are automated in the script but still require one new run against the user's local node. The original eight-check milestone remains complete and is not being reset.
 
+## Latest automated verification
+
+GitHub Actions run #166 passed for commit 68a3035f2dad42a5f7a8e8b20d1f0b5b24ae8f91. The run completed the production dependency audit, TypeScript check, 7 application tests, 9 bridge tests, production build, source and deploy-ready ZIP packaging, and Windows PowerShell 5.1 helper parsing. The deploy bundle includes the production dist output configured to call the local loopback bridge.
+
 ## Remaining release checks
 
-1. Latest GitHub Actions run must pass after the recent local-bridge and Cloudflare configuration changes.
+1. Keep CI green for any subsequent code changes.
 2. Run the extended npm run integration:node once against the synchronized local node. This tests the new constructor and local-journal paths without funding or spending.
 3. Complete real browser visual QA on desktop and mobile.
 4. If using Cloudflare Pages, deploy the static frontend and test whether the browser permits the hosted origin to reach the local loopback bridge. The fully local npm run start workflow remains the reference path.
