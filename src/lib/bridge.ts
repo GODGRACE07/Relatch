@@ -8,6 +8,7 @@ export interface BridgeHealth {
     tipHash: string | null;
     synced: boolean;
     syncStage: "headers" | "state" | "tip" | "unknown";
+    testnet: boolean;
   } | null;
   checkedAt?: string;
   message?: string;
