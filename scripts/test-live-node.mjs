@@ -282,12 +282,30 @@ async function main() {
       report.checks.push({ name: "local watch-only import", status: "passed" });
       report.localWatchImport = imported;
       console.log("PASS  Watch-only terms imported into the local node");
+
+      const slotStatus = await apiCall("/api/object/status", { openingHex: created.opening_hex, slotIndex: 0 });
+      if (!slotStatus || typeof slotStatus !== "object") throw new Error("The local node did not return an individual slot status object.");
+      report.checks.push({ name: "individual live slot status query", status: "passed" });
+      report.slotStatus = slotStatus;
+      console.log("PASS  Individual slot status query");
+
+      const knownStates = await apiCall("/api/object/states", { openingHex: created.opening_hex, afterRoot: null, limit: 64 });
+      if (!Array.isArray(knownStates.states)) throw new Error("The local wallet State journal did not return a states array.");
+      report.checks.push({ name: "local known State journal", status: "passed" });
+      report.knownStateCount = knownStates.states.length;
+      console.log(`PASS  Local State journal · ${knownStates.states.length} retained state record(s)`);
+
+      const knownActivity = await apiCall("/api/object/activity", { openingHex: created.opening_hex, afterCursor: null, limit: 64 });
+      if (!Array.isArray(knownActivity.receipts)) throw new Error("The local wallet activity journal did not return a receipts array.");
+      report.checks.push({ name: "local contract activity journal", status: "passed" });
+      report.activityReceiptCount = knownActivity.receipts.length;
+      console.log(`PASS  Local activity journal · ${knownActivity.receipts.length} retained receipt(s)`);
     } else {
       report.checks.push({ name: "local watch-only import", status: "skipped by user" });
       console.log("SKIP  Watch-only import was not requested");
     }
 
-    report.walletGui = "manual F7 > OPEN FILE > Browse > OPEN FILE > ADD TO MY CONTRACTS & OPEN test required";
+    report.walletGui = "not re-tested by this script; official v1 GUI acceptance was user-confirmed on 2027-01-01";
     report.finishedAt = new Date().toISOString();
     report.result = "passed";
     const reportPath = path.join(artifactsDir, "Relatch-live-node-report.json");
