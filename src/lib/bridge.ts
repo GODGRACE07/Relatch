@@ -9,6 +9,11 @@ export interface BridgeHealth {
     synced: boolean;
     syncStage: "headers" | "state" | "tip" | "unknown";
     testnet: boolean;
+    activationHeight?: string;
+    activeAtNextBlock?: boolean;
+    instructions?: number | null;
+    persistentRegisters?: number | null;
+    classes?: Array<{ class: string; pages: number; live_inputs: number; contract_calls: number }>;
   } | null;
   checkedAt?: string;
   message?: string;
@@ -74,6 +79,51 @@ export function fetchObjectInstances(openingHex: string, fromSlot = 0, limit = 6
   return requestJson("/api/instances", {
     method: "POST",
     body: JSON.stringify({ openingHex, fromSlot, limit }),
+  });
+}
+
+export interface RestoredOpening {
+  restored: true;
+  address: string;
+  openingHex: string;
+  abiVersion: number | null;
+  codeId: string | null;
+  state: string[] | null;
+  note: string;
+}
+
+export function restoreOpening(address: string): Promise<RestoredOpening> {
+  return requestJson<RestoredOpening>("/api/object/restore", {
+    method: "POST",
+    body: JSON.stringify({ address }),
+  });
+}
+
+export function fetchObjectStatus(openingHex: string, slotIndex: number): Promise<Record<string, unknown>> {
+  return requestJson("/api/object/status", {
+    method: "POST",
+    body: JSON.stringify({ openingHex, slotIndex }),
+  });
+}
+
+export function fetchKnownObjectStates(openingHex: string, afterRoot: string | null = null, limit = 64): Promise<Record<string, unknown>> {
+  return requestJson("/api/object/states", {
+    method: "POST",
+    body: JSON.stringify({ openingHex, afterRoot, limit }),
+  });
+}
+
+export function fetchObjectActivity(openingHex: string, afterCursor: string | null = null, limit = 64): Promise<Record<string, unknown>> {
+  return requestJson("/api/object/activity", {
+    method: "POST",
+    body: JSON.stringify({ openingHex, afterCursor, limit }),
+  });
+}
+
+export function verifyPaymentReceipt(receiptHex: string): Promise<Record<string, unknown> & { valid: boolean; note: string }> {
+  return requestJson("/api/verify/payment-receipt", {
+    method: "POST",
+    body: JSON.stringify({ receiptHex }),
   });
 }
 
