@@ -13,7 +13,8 @@
     "test:bridge": "node --test bridge/server.test.mjs",
     "bridge": "node bridge/server.mjs",
     "start": "node scripts/start.mjs",
-    "integration:node": "node scripts/test-live-node.mjs"
+    "integration:node": "node scripts/test-live-node.mjs",
+    "deploy:pages": "npm run build && npx wrangler pages deploy dist --project-name relatch"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",
