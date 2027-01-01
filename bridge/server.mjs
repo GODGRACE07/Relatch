@@ -374,6 +374,94 @@ export function createBridgeServer({
         }, origin);
       }
 
+      if (request.method === "POST" && url.pathname === "/api/recover/template") {
+        const input = await readJson(request);
+        const definition = input.definition;
+        const targetAddress = typeof input.targetAddress === "string" ? input.targetAddress.trim() : "";
+        if (!definition || typeof definition !== "object" || Array.isArray(definition)) throw new Error("A contract definition object is required.");
+        const kind = definition.kind;
+        const schemas = {
+          timelocked_vault: { addresses: ["owner"], numbers: ["unlock_height", "max_fee_micronoid"] },
+          refundable_payment: { addresses: ["payer", "payee"], numbers: ["expiry_height", "max_fee_micronoid"] },
+          allowance_wallet: { addresses: ["spending_key", "recovery_key"], nullableAddresses: ["payout_recipient"], numbers: ["recover_at", "max_fee_micronoid", "max_payout_micronoid", "min_retained_micronoid"] },
+          period_budget_wallet: { addresses: ["spending_key", "recovery_key"], nullableAddresses: ["payout_recipient"], numbers: ["recover_at", "max_fee_micronoid", "max_payout_micronoid", "min_retained_micronoid", "start_height", "period_blocks", "budget_micronoid"] },
+          recurring_payment: { addresses: ["payer", "payee"], numbers: ["first_due_height", "period_blocks", "payment_micronoid", "recover_at", "max_fee_micronoid"] },
+          tranche_vesting: { addresses: ["beneficiary"], numbers: ["first_unlock_height", "period_blocks", "tranche_micronoid", "mature_at", "max_fee_micronoid"] },
+        };
+        const schema = schemas[kind];
+        if (!schema) throw new Error("Unsupported contract template. Choose one of the six official Parano1d templates.");
+        if (!/^o1[0-9a-z]{20,100}$/.test(targetAddress)) throw new Error("Target contract address must be a public Parano1d o1 address.");
+        const allowed = new Set(["kind", ...schema.addresses, ...(schema.nullableAddresses ?? []), ...schema.numbers]);
+        for (const key of Object.keys(definition)) if (!allowed.has(key)) throw new Error(`Unknown ${kind} field: ${key}.`);
+        const ranges = input.ranges ?? {};
+        if (!ranges || typeof ranges !== "object" || Array.isArray(ranges)) throw new Error("ranges must be an object keyed by numeric constructor fields.");
+        for (const key of Object.keys(ranges)) if (!schema.numbers.includes(key)) throw new Error(`Field ${key} cannot be searched for ${kind}.`);
+        const base = { kind };
+        for (const key of schema.addresses) {
+          const value = definition[key];
+          if (typeof value !== "string" || !/^o1[0-9a-z]{20,100}$/.test(value.trim())) throw new Error(`${key} must be a public Parano1d o1 address.`);
+          base[key] = value.trim();
+        }
+        for (const key of schema.nullableAddresses ?? []) {
+          const value = definition[key];
+          if (value !== null && value !== undefined && (typeof value !== "string" || !/^o1[0-9a-z]{20,100}$/.test(value.trim()))) throw new Error(`${key} must be null or a public Parano1d o1 address.`);
+          base[key] = value == null ? null : value.trim();
+        }
+        const candidateRanges = [];
+        for (const key of schema.numbers) {
+          if (Object.prototype.hasOwnProperty.call(ranges, key)) {
+            const range = makeRange(ranges[key], key);
+            candidateRanges.push({ key, range });
+          } else {
+            base[key] = new LosslessNumber(parseU64(String(definition[key]), key).toString());
+          }
+        }
+        const total = candidateRanges.reduce((count, item) => count * item.range.count, 1n);
+        const limit = input.limit === undefined ? 128 : input.limit;
+        if (!Number.isSafeInteger(limit) || limit < 1 || limit > 128) throw new Error("Candidate limit must be a whole number from 1 to 128.");
+        if (total > BigInt(limit)) throw new Error(`The requested search contains ${total} candidates; the safety limit is ${limit}.`);
+        const candidates = [];
+        const build = (index, values) => {
+          if (index === candidateRanges.length) { candidates.push({ ...base, ...values }); return; }
+          const { key, range } = candidateRanges[index];
+          for (let value = range.from; value <= range.to && value <= U64_MAX; value += range.step) {
+            build(index + 1, { ...values, [key]: new LosslessNumber(value.toString()) });
+          }
+        };
+        build(0, {});
+        if (!candidates.length) candidates.push(base);
+        const matches = [];
+        let checked = 0;
+        let cursor = 0;
+        const worker = async () => {
+          while (true) {
+            const index = cursor++;
+            if (index >= candidates.length) return;
+            const candidate = candidates[index];
+            const object = await rpcCall("paranoid_createObject", [candidate]);
+            checked += 1;
+            if (object?.address === targetAddress && typeof object.opening_hex === "string") {
+              matches.push({
+                address: object.address,
+                opening_hex: object.opening_hex,
+                definition: Object.fromEntries(Object.entries(candidate).map(([key, value]) => [key, isLosslessNumber(value) ? value.toString() : value])),
+                abi_version: object.abi_version ?? null,
+              });
+            }
+          }
+        };
+        await Promise.all(Array.from({ length: Math.min(4, candidates.length) }, () => worker()));
+        return sendJson(response, 200, {
+          status: matches.length ? "match_found" : "no_match_within_bounds",
+          kind,
+          checkedCandidates: checked,
+          matches,
+          note: matches.length
+            ? "The official local Parano1d constructor returned an opening whose address exactly matches the target. This does not prove any instance is funded."
+            : "No matching opening was found within the supplied fixed parameters and bounded numeric ranges. Unknown fixed parameters or values outside those ranges remain untested.",
+        }, origin);
+      }
+
       if (request.method === "POST" && url.pathname === "/api/object/restore") {
         const input = await readJson(request);
         const address = typeof input.address === "string" ? input.address.trim() : "";
