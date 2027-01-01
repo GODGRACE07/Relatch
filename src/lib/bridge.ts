@@ -87,3 +87,21 @@ export function verifyObjectReceipt(receiptHex: string): Promise<{
     body: JSON.stringify({ receiptHex }),
   });
 }
+
+export interface OpeningVerification {
+  valid: boolean;
+  address: string;
+  abiVersion: number | null;
+  openingHex: string;
+  codeId: string | null;
+  state: string[] | null;
+  note: string;
+}
+
+export function verifyOpeningWithNode(openingHex: string): Promise<OpeningVerification> {
+  return requestJson<OpeningVerification>("/api/verify/opening", {
+    method: "POST",
+    body: JSON.stringify({ openingHex }),
+  });
+}
+
