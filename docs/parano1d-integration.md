@@ -27,7 +27,7 @@ The bridge exposes these routes in addition to the original vault recovery flow:
 - `POST /api/object/status`: calls `paranoid_getObjectStatus` for one slot and exact opening.
 - `POST /api/object/states`: pages the local wallet's known State journal with `paranoid_walletListObjectStates`.
 - `POST /api/object/activity`: pages locally retained contract-call receipts with `paranoid_walletListObjectReceipts`.
-- `POST /api/verify/payment-receipt`: verifies ordinary payment receipts through `paranoid_verifyReceipt`, separately from contract-call receipts. A positive receipt still requires checking the authenticated output owner and amount against the expected deposit.
+- `POST /api/verify/payment-receipt`: verifies ordinary payment receipts through `paranoid_verifyReceipt`, separately from contract-call receipts. The caller must supply the expected contract address and exact μNOID amount; Relatch requires a matching authenticated output in addition to valid Merkle proof, canonical inclusion and confirmation.
 
 The State, activity and receipt routes require `synced=true`. Cursor pagination is bounded. The UI includes local-wallet restore and ordinary payment receipt verification; State/activity journal APIs are available for the next dedicated UI workflow.
 
