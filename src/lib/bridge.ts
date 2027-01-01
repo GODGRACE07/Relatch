@@ -114,3 +114,53 @@ export function verifyOpeningWithNode(openingHex: string): Promise<OpeningVerifi
   });
 }
 
+
+
+export interface Parano1dSharedContractFile {
+  format: "parano1d-contract";
+  version: 1;
+  name: string;
+  opening_hex: string;
+  proof: null | { kind: "call"; receipt_hex: string };
+}
+
+export interface SharedContractPreview {
+  valid: true;
+  name: string;
+  format: "parano1d-contract";
+  version: 1;
+  address: string;
+  openingHex: string;
+  abiVersion: number | null;
+  hasCallReceipt: boolean;
+  receipt: null | {
+    txid: string | null;
+    height: number | string | null;
+    authority: string | null;
+    terminal: boolean | null;
+  };
+  note: string;
+}
+
+export interface SharedContractImportResult {
+  imported: true;
+  name: string;
+  address: string;
+  abiVersion: number | null;
+  receiptImported: boolean;
+  note: string;
+}
+
+export function inspectSharedContractFile(file: Parano1dSharedContractFile): Promise<SharedContractPreview> {
+  return requestJson<SharedContractPreview>("/api/carry/inspect", {
+    method: "POST",
+    body: JSON.stringify(file),
+  });
+}
+
+export function importSharedContractFile(file: Parano1dSharedContractFile): Promise<SharedContractImportResult> {
+  return requestJson<SharedContractImportResult>("/api/carry/import", {
+    method: "POST",
+    body: JSON.stringify(file),
+  });
+}
