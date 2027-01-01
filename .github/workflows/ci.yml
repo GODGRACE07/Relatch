@@ -32,6 +32,8 @@ jobs:
         run: npm test
       - name: Production build
         run: npm run build
+        env:
+          VITE_RELATCH_BRIDGE_URL: http://127.0.0.1:8787
 
       - name: Package source archive
         run: git archive --format=zip --output=Relatch-source.zip HEAD
