@@ -461,17 +461,27 @@ function App() {
               <div className="panel proof-input-panel">
                 <div className="panel-head"><div><span className="section-kicker">LOCAL FORMAT CHECK</span><h3>Inspect opening bytes</h3></div><span className="mini-tag">SYNTAX ONLY</span></div>
                 <label className="field-block"><span>Public opening hex</span><textarea value={openingHex} onChange={(e) => { setOpeningHex(e.target.value); setHexResult("idle"); }} placeholder="Paste hexadecimal opening bytes..." spellCheck={false} rows={7} /></label>
-                <div className="form-footer"><span>No private keys accepted</span><button className="btn-primary" onClick={validateHex}>Check hex syntax <ArrowRight size={15} /></button></div>
-                {hexResult !== "idle" && <div className={`validation-result ${hexResult}`}>{hexResult === "valid" ? <Check size={16} /> : <CircleAlert size={16} />}{hexResult === "valid" ? "Hex syntax is valid. No contract verification was performed." : "Invalid hex input. Use an even number of hexadecimal characters."}</div>}
+                <div className="form-footer"><span>No private keys accepted</span><div className="form-actions"><button className="btn-secondary" onClick={validateHex}>Check syntax</button><button className="btn-primary" onClick={validateOpeningOnNode} disabled={openingVerificationBusy || !bridgeReady}>{openingVerificationBusy ? "Verifying…" : "Verify with node"} <ArrowRight size={15} /></button></div></div>
+                {hexResult !== "idle" && <div className={`validation-result ${hexResult}`}>{hexResult === "valid" ? <Check size={16} /> : <CircleAlert size={16} />}{hexResult === "valid" ? "Hex syntax is valid. Use node verification for ABI validation." : "Opening hex is not valid."}</div>}
+                {openingVerificationError && <div className="error-box"><div><CircleAlert size={14} />{openingVerificationError}</div></div>}
+                {openingVerification && <div className="validation-result valid"><Check size={16} /><span>Accepted by Parano1d ABI. Address: <strong>{openingVerification.address}</strong> · ABI {openingVerification.abiVersion ?? "unknown"}</span></div>}
               </div>
               <div className="panel proof-status-panel">
                 <div className="panel-head"><div><span className="section-kicker">VERIFICATION PIPELINE</span><h3>Proof stages</h3></div></div>
                 <ProofStage icon={Check} title="Hex syntax" desc="Local character and byte-pair check" state={hexResult === "valid" ? "complete" : "waiting"} />
-                <ProofStage icon={Fingerprint} title="Commitment match" desc="Requires official Parano1d constructor" state="blocked" />
-                <ProofStage icon={Network} title="Live instance lookup" desc="Requires a synchronized private node" state="blocked" />
-                <ProofStage icon={FileCheck2} title="Receipt verification" desc="Requires an actual exported receipt" state="blocked" last />
+                <ProofStage icon={Fingerprint} title="Opening ABI validation" desc={openingVerification ? `Accepted · ${openingVerification.address}` : "Requires official Parano1d node constructor"} state={openingVerification?.valid ? "complete" : openingVerificationError ? "blocked" : "waiting"} />
+                <ProofStage icon={Network} title="Live instance lookup" desc={instanceResult ? `State snapshot at height ${String(instanceResult.height)}` : bridgeReady ? "Run a bounded recovery search first" : "Requires a synced node"} state={instanceResult ? "complete" : "blocked"} />
+                <ProofStage icon={FileCheck2} title="Receipt verification" desc={receiptResult ? `Receipt ${receiptResult.valid ? "valid" : "invalid"}` : "Verify a contract receipt below"} state={receiptResult?.valid ? "complete" : receiptResult ? "blocked" : "waiting"} last />
                 <div className="warning-note"><LockKeyhole size={15} /> Syntax validation is not cryptographic proof and does not establish funding or spendability.</div>
               </div>
+            </div>
+            <div className="panel receipt-verify-panel">
+              <div className="panel-head"><div><span className="section-kicker">CONTRACT RECEIPT</span><h3>Verify historical evidence</h3></div><span className="mini-tag">READ ONLY</span></div>
+              <p className="result-note">Paste the raw Parano1d contract receipt hex. The official node verifies its proof and returns the recorded call details. A receipt does not establish that the output remains unspent.</p>
+              <label className="field-block"><span>Contract receipt hex</span><textarea value={receiptHex} onChange={(e) => { setReceiptHex(e.target.value); setReceiptResult(null); setReceiptError(""); }} placeholder="Paste the contract receipt hexadecimal..." spellCheck={false} rows={5} /></label>
+              <div className="form-footer"><span>Contract receipts only · not ordinary payment receipts</span><button className="btn-primary" onClick={verifyReceiptOnNode} disabled={receiptBusy || !bridgeReady}>{receiptBusy ? "Verifying…" : "Verify receipt"} <ArrowRight size={15} /></button></div>
+              {receiptError && <div className="error-box"><div><CircleAlert size={14} />{receiptError}</div></div>}
+              {receiptResult && <div className={`validation-result ${receiptResult.valid ? "valid" : "invalid"}`}>{receiptResult.valid ? <Check size={16} /> : <CircleAlert size={16} />}<span>{receiptResult.valid ? "The node accepted this contract receipt." : "The node did not validate this contract receipt."}{receiptResult.valid && receiptResult.txid ? <><br />Transaction: <code>{receiptResult.txid}</code><br />Height: {String(receiptResult.height)} · Authority: {receiptResult.authority} · Terminal: {String(receiptResult.terminal)}</> : null}</span></div>}
             </div>
           </section>
         )}
