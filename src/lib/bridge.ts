@@ -67,7 +67,7 @@ export function fetchObjectInstances(openingHex: string, fromSlot = 0, limit = 6
   address: string;
   height: number | string;
   tip_hash: string;
-  slots: Array<{ slot_index: number; value: number | string; creation_id: number | string; owner: string; empty: boolean }>;
+  slots: Array<{ slot_index: number; value: number | string; creation_id: number | string }>;
   next_slot: number | null;
 }> {
   return requestJson("/api/instances", {
