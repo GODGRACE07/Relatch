@@ -33,9 +33,7 @@ The State, activity and receipt routes require `synced=true`. Cursor pagination 
 
 ## Contract behavior
 
-The first supported template is `timelocked_vault`. Its public opening parameters include owner, unlock height, and maximum fee. The official constructor must be the source of truth for encoding and commitment verification.
-
-`refundable_payment` is a later constrained path. Do not infer or silently fill unknown payer, payee, expiry, or fee values.
+The first supported recovery templates are `timelocked_vault` and `refundable_payment`. Vault recovery searches owner, unlock height and maximum fee. Refundable-payment recovery searches the known payer, payee, expiry height and maximum fee. Both are bounded to at most 128 constructor calls per request, use lossless u64 values, and compare the official constructor's canonical address to the supplied target. Do not infer or silently fill unknown payer, payee, expiry, or fee values.
 
 ## State semantics
 
