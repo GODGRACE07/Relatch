@@ -14,12 +14,13 @@ This status table distinguishes source implementation, automated test coverage, 
 | Official Parano1d shared-file v1 export | Implemented in source | Uses `format`, `version`, `name`, `opening_hex`, and optional `proof` fields matching current GUI source; actual F7 GUI round-trip remains required |
 | Shared-file preview and local node import | Implemented in source | Official `custom` constructor, `walletWatchObject`, and optional call receipt retention through `walletImportObjectReceipt`; mocked bridge route tests pass |
 | Funding-receipt attachment in shared files | Not supported yet | Current import accepts only `proof.kind = "call"`; funding proofs require ordinary payment receipt verification and recipient binding |
-| Local RPC bridge security | Implemented in source | Loopback-only server, RPC host restriction, allowlisted methods, CORS allowlist, request bounds; 5 bridge unit tests pass |
-| Live Parano1d node integration | Not yet independently verified | Requires the bridge and a v2.1+ node on the same runtime with owner-scope local RPC |
+| Local RPC bridge security | Implemented in source | Loopback-only RPC, fixed local browser origins, method allowlist, request bounds, selected-chain receipt anchoring; 10 bridge tests pass |
+| Live Parano1d node integration harness | Implemented in source | `npm run integration:node` exercises a real synced local node, exact constructor search, opening validation, State, shared-file preview and optional watch-only import; it has not yet been run on the user's node |
+| Official GUI wallet acceptance | Not yet independently verified | User must open the generated JSON in the official GUI Contracts > OPEN FILE flow and choose ADD TO MY CONTRACTS & OPEN |
 
 ## What this build can do
 
-The application can prepare local public-parameter drafts, search a user-specified bounded range by invoking the official node constructor, validate an existing 699-byte opening with the official ABI, query exact matching State instances from a synced node, verify a supplied contract receipt with the official verifier, and export/import the Parano1d shared contract JSON shape. The local import path uses the node's watch API and can retain a verified call receipt.
+The application can prepare local public-parameter drafts, search a user-specified bounded range by invoking the official node constructor, validate an existing 699-byte opening with the official ABI, query exact matching State instances from a synced node, verify a supplied contract receipt with the official verifier anchored to the selected chain, and export/import the Parano1d shared contract JSON shape. A separate live-node command exercises these paths against the local node. The local import path uses the node's watch API and can retain a verified call receipt.
 
 It never broadcasts, funds, calls, or mutates a wallet. It does not claim that an address match is funded, that a receipt's output remains unspent, or that the official GUI wallet accepts a file exported by Relatch.
 
@@ -29,5 +30,6 @@ It never broadcasts, funds, calls, or mutates a wallet. It does not claim that a
 - The search cap is 128 candidate combinations per request.
 - Live State and canonical receipt verification require a node reporting `synced: true`.
 - A valid opening is public contract terms, not spending authority.
+- The live-node probe creates an unfunded test definition and optionally adds its public opening to the node's watch-only contract list. It never submits a transaction.
 - The shared-file shape follows the current official GUI source, but a real F7 Open File round-trip has not been run yet.
 - Shared-file call receipts are supported. Shared-file funding receipts are rejected explicitly in this version.
