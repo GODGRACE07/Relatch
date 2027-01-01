@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { assertNodeSynced, makeRange, normalizeRpcNumbers, parseU64, validateSearchInput, validateSharedContractFile, createBridgeServer } from "./server.mjs";
-import { parse as parseLosslessJson } from "lossless-json";
+import { isLosslessNumber, parse as parseLosslessJson } from "lossless-json";
 
 test("parses canonical u64 values losslessly", () => {
   assert.equal(parseU64("18446744073709551615", "value"), (1n << 64n) - 1n);
@@ -227,4 +227,48 @@ test("validates the official Parano1d shared contract v1 JSON shape", () => {
     format: "parano1d-contract", version: 1, name: "No funding here",
     opening_hex: openingHex, proof: { kind: "funding", receipt_hex: "cd".repeat(64) },
   }), /contract-call receipts only/);
+});
+
+test("constructor RPC receives u64 fields as exact JSON integers, not strings or rounded numbers", async () => {
+  const targetAddress = "o1abcdefghijklmnopqrstuvwxyz1234567890";
+  const openingHex = "ab".repeat(699);
+  let observedDefinition = null;
+  const fakeFetch = async (_url, init) => {
+    const request = parseLosslessJson(init.body);
+    if (request.method === "paranoid_createObject") {
+      observedDefinition = request.params[0];
+    }
+    const result = request.method === "paranoid_createObject"
+      ? { address: targetAddress, opening_hex: openingHex, abi_version: 3 }
+      : { };
+    return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+  const server = createBridgeServer({ fetchImpl: fakeFetch });
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(8787, "127.0.0.1", resolve);
+  });
+  try {
+    const response = await fetch("http://127.0.0.1:8787/api/recover/vault", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        owner: targetAddress,
+        targetAddress,
+        unlockHeight: { from: "9007199254740993", to: "9007199254740993", step: "1" },
+        maxFee: { from: "9007199254740994", to: "9007199254740994", step: "1" },
+      }),
+    });
+    assert.equal(response.status, 200);
+    assert.equal(observedDefinition.kind, "timelocked_vault");
+    assert.ok(isLosslessNumber(observedDefinition.unlock_height));
+    assert.ok(isLosslessNumber(observedDefinition.max_fee_micronoid));
+    assert.equal(observedDefinition.unlock_height.toString(), "9007199254740993");
+    assert.equal(observedDefinition.max_fee_micronoid.toString(), "9007199254740994");
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
 });
