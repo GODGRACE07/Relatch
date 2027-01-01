@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { makeRange, parseU64, validateSearchInput, createBridgeServer } from "./server.mjs";
+import { makeRange, normalizeRpcNumbers, parseU64, validateSearchInput, createBridgeServer } from "./server.mjs";
+import { parse as parseLosslessJson } from "lossless-json";
 
 test("parses canonical u64 values losslessly", () => {
   assert.equal(parseU64("18446744073709551615", "value"), (1n << 64n) - 1n);
@@ -39,4 +40,13 @@ test("recovery accepts a single exact candidate", () => {
 test("bridge refuses non-loopback RPC destinations", () => {
   assert.throws(() => createBridgeServer({ rpcUrl: "http://example.com:9601" }), /loopback/);
   assert.throws(() => createBridgeServer({ rpcUrl: "https://127.0.0.1:9601" }), /loopback/);
+});
+
+test("normalizes unsafe RPC integers to exact decimal strings", () => {
+  const parsed = parseLosslessJson('{"height":18446744073709551615,"slot_index":64,"value":9007199254740993,"small":42}');
+  const normalized = normalizeRpcNumbers(parsed);
+  assert.equal(normalized.height, "18446744073709551615");
+  assert.equal(normalized.value, "9007199254740993");
+  assert.equal(normalized.slot_index, 64);
+  assert.equal(normalized.small, 42);
 });
