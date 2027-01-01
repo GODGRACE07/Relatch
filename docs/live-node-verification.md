@@ -40,14 +40,14 @@ npm run integration:node
 
 The script automatically starts a temporary Relatch bridge on 127.0.0.1:8787 for the duration of the test. Stop `npm run start` first if you already have the app/bridge using that port.
 
-The test automatically reads the active public address when possible. If it cannot, it prompts for a public `o1…` address. Do not paste a seed phrase or private key. The test creates an unfunded vault definition, re-derives the same opening through Relatch, validates the opening, queries State, and previews the shared-file JSON. It then asks whether to add the contract to the local node's watch-only list. Type `IMPORT` only if you agree to store that public test definition locally.
+The test automatically reads the active public address when possible. If it cannot, it prompts for a public `o1…` address. Do not paste a seed phrase or private key. The probe re-runs the original unfunded timelocked-vault baseline and additionally creates constructor-only fixtures for all six official templates. For each template it compares the generic Relatch bounded search result against the exact opening returned by the official node constructor. It also validates the original opening, queries State, and previews the shared-file JSON. These new constructor checks do not fund, call, close, or broadcast any contract. It then asks whether to add the original test contract to the local node's watch-only list. Type `IMPORT` only if you agree to store those public terms locally.
 
 A successful run creates:
 
 - `artifacts/Relatch-live-node-contract.json`
 - `artifacts/Relatch-live-node-report.json`
 
-The contract is unfunded. An empty State result is expected because the test never funds it.
+All generated template fixtures are unfunded. An empty State result for the original vault is expected because the test never funds it. This extended run verifies constructor compatibility and bounded reconstruction, not recovery of a funded contract or a real deposit.
 
 ## Verify the official GUI wallet file
 
@@ -64,7 +64,7 @@ Do not fund or call this test contract. The test is complete once the GUI accept
 
 ## What to send back
 
-The report JSON contains no private key or seed phrase. Share the contents of `artifacts/Relatch-live-node-report.json` or upload the file here. Also report whether the GUI showed the contract rules and added it under MY CONTRACTS. That is the final evidence needed to close the live-node and GUI acceptance checks.
+The report JSON contains no private key or seed phrase. Share the contents of `artifacts/Relatch-live-node-report.json` or upload the file here. Also report whether the GUI showed the contract rules and added it under MY CONTRACTS. The original F7 GUI acceptance was user-confirmed on 2027-01-01. The extended six-template integration run is separate evidence and does not require repeating the GUI import unless the shared-file format changes.
 
 ## If it fails
 
