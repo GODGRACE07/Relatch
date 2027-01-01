@@ -7,7 +7,7 @@ The bridge is a deliberately narrow local adapter. It binds only to `127.0.0.1:8
 Run the bridge on the same machine/container as the Parano1d node:
 
 ```bash
-npm run bridge
+npm run start
 ```
 
 Optional configuration:
@@ -34,6 +34,9 @@ The search limit is 128 candidates and is enforced server-side. A no-match resul
 - Node RPC remains on loopback and is never exposed by this bridge.
 - Browser origin is checked against a small allowlist.
 - The bridge binds to loopback and rejects non-loopback RPC URLs.
+- Startup uses the single `npm run start` command to launch both the bridge and Vite UI.
+- Current State queries and contract-receipt verification are blocked by the bridge unless `paranoid_getNodeStatus` reports `synced: true`.
+- Constructor-based opening search and ABI validation do not require chain sync; they require the local contract API.
 - Browser input is never allowed to choose arbitrary RPC methods.
 - Heights and micronoid values remain decimal strings and are range-checked as u64.
 - Private keys, seed phrases, wallet funding, contract calls, and wallet mutation methods are not proxied.
