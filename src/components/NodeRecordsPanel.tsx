@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Activity, Database, RefreshCw, ChevronRight, CircleAlert } from "lucide-react";
-import { fetchKnownObjectStates, fetchObjectActivity } from "../lib/bridge";
+import { fetchKnownObjectStates, fetchObjectActivity, fetchObjectStatus } from "../lib/bridge";
 
 type Payload = Record<string, unknown>;
 function pretty(value: unknown): string {
@@ -10,12 +10,23 @@ export default function NodeRecordsPanel({ synced, initialOpeningHex = "" }: { s
   const [openingHex, setOpeningHex] = useState(initialOpeningHex);
   const [states, setStates] = useState<Payload | null>(null);
   const [activity, setActivity] = useState<Payload | null>(null);
+  const [slotIndex, setSlotIndex] = useState("0");
+  const [slotStatus, setSlotStatus] = useState<Payload | null>(null);
+  const [slotError, setSlotError] = useState("");
   const [stateError, setStateError] = useState("");
   const [activityError, setActivityError] = useState("");
   const [busy, setBusy] = useState<"states" | "activity" | null>(null);
   const [stateCursor, setStateCursor] = useState<string | null>(null);
   const [activityCursor, setActivityCursor] = useState<string | null>(null);
   const validOpening = /^(?:[0-9a-f]{2}){699}$/i.test(openingHex.trim().replace(/^0x/i, ""));
+  const loadSlotStatus = async () => {
+    setSlotError(""); setSlotStatus(null);
+    if (!/^(0|[1-9][0-9]*)$/.test(slotIndex) || BigInt(slotIndex) > 0xffffffffn) { setSlotError("Slot index must be a u32 integer."); return; }
+    setBusy("states");
+    try { setSlotStatus(await fetchObjectStatus(openingHex.trim().replace(/^0x/i, ""), Number(slotIndex)) as Payload); }
+    catch (error) { setSlotError(error instanceof Error ? error.message : "Could not query this slot."); }
+    finally { setBusy(null); }
+  };
   const loadStates = async (cursor: string | null = null) => {
     setStateError(""); setBusy("states");
     try {
@@ -39,6 +50,9 @@ export default function NodeRecordsPanel({ synced, initialOpeningHex = "" }: { s
     <div className="panel-head"><div><span className="section-kicker">LOCAL WALLET JOURNALS</span><h3>Saved State & contract activity</h3></div><span className="mini-tag">READ ONLY</span></div>
     <p className="result-note">These records are the history retained by this local wallet. They are not a global chain explorer. Current live balances must still be checked against synced State.</p>
     <label className="field-block"><span>Exact public opening (699 bytes hex)</span><textarea rows={4} value={openingHex} onChange={e => { setOpeningHex(e.target.value); setStates(null); setActivity(null); setStateCursor(null); setActivityCursor(null); }} placeholder="Paste or reuse a verified opening…" spellCheck={false} /></label>
+    <div className="slot-status-row"><label className="field-block"><span>Individual slot index (u32)</span><input value={slotIndex} onChange={e => setSlotIndex(e.target.value)} inputMode="numeric" /></label><button className="btn-secondary" disabled={!synced || !validOpening || busy !== null} onClick={() => void loadSlotStatus()}>Check slot status</button></div>
+    {slotError && <div className="error-box"><div><CircleAlert size={14} />{slotError}</div></div>}
+    {slotStatus && <div className="node-record-result"><strong>Slot status</strong><pre>{pretty(slotStatus)}</pre></div>}
     <div className="form-footer"><span>{validOpening ? "Opening length is valid" : "A complete 699-byte opening is required"}</span><div className="form-actions">
       <button className="btn-secondary" disabled={!synced || !validOpening || busy !== null} onClick={() => void loadStates(null)}><Database size={14} /> {busy === "states" ? "Loading…" : "Load State journal"}</button>
       <button className="btn-primary" disabled={!synced || !validOpening || busy !== null} onClick={() => void loadActivity(null)}><Activity size={14} /> {busy === "activity" ? "Loading…" : "Load activity"}</button>
