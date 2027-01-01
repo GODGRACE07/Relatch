@@ -460,7 +460,7 @@ function App() {
             <div className="proof-grid">
               <div className="panel proof-input-panel">
                 <div className="panel-head"><div><span className="section-kicker">LOCAL FORMAT CHECK</span><h3>Inspect opening bytes</h3></div><span className="mini-tag">SYNTAX ONLY</span></div>
-                <label className="field-block"><span>Public opening hex</span><textarea value={openingHex} onChange={(e) => { setOpeningHex(e.target.value); setHexResult("idle"); }} placeholder="Paste hexadecimal opening bytes..." spellCheck={false} rows={7} /></label>
+                <label className="field-block"><span>Public opening hex</span><textarea value={openingHex} onChange={(e) => { setOpeningHex(e.target.value); setHexResult("idle"); setOpeningVerification(null); setOpeningVerificationError(""); }} placeholder="Paste hexadecimal opening bytes..." spellCheck={false} rows={7} /></label>
                 <div className="form-footer"><span>No private keys accepted</span><div className="form-actions"><button className="btn-secondary" onClick={validateHex}>Check syntax</button><button className="btn-primary" onClick={validateOpeningOnNode} disabled={openingVerificationBusy || !bridgeReady}>{openingVerificationBusy ? "Verifying…" : "Verify with node"} <ArrowRight size={15} /></button></div></div>
                 {hexResult !== "idle" && <div className={`validation-result ${hexResult}`}>{hexResult === "valid" ? <Check size={16} /> : <CircleAlert size={16} />}{hexResult === "valid" ? "Hex syntax is valid. Use node verification for ABI validation." : "Opening hex is not valid."}</div>}
                 {openingVerificationError && <div className="error-box"><div><CircleAlert size={14} />{openingVerificationError}</div></div>}
