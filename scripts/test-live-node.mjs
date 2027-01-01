@@ -234,7 +234,7 @@ async function main() {
       console.log("SKIP  Watch-only import was not requested");
     }
 
-    report.walletGui = "manual F7 > OPEN FILE > Browse > OPEN FILE > ACCEPT FILE test required";
+    report.walletGui = "manual F7 > OPEN FILE > Browse > OPEN FILE > ADD TO MY CONTRACTS & OPEN test required";
     report.finishedAt = new Date().toISOString();
     report.result = "passed";
     const reportPath = path.join(artifactsDir, "Relatch-live-node-report.json");
@@ -247,7 +247,7 @@ async function main() {
     console.log("1. Open the Parano1d GUI and press F7 to open Contracts.");
     console.log("2. Choose the OPEN FILE tab.");
     console.log("3. Browse to artifacts/Relatch-live-node-contract.json and choose OPEN FILE.");
-    console.log("4. Review the contract rules, then choose ACCEPT FILE.");
+    console.log("4. Review the contract rules, then choose ADD TO MY CONTRACTS & OPEN.");
     console.log("5. Confirm it appears under MY CONTRACTS.");
     console.log("No payment or contract call is part of this test.");
   } finally {
