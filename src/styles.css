@@ -80,3 +80,9 @@
   .node-records-panel .form-footer { align-items: flex-start; flex-direction: column; gap: 12px; }
   .node-records-panel .form-actions { width: 100%; display: grid; grid-template-columns: 1fr; }
 }
+
+
+.slot-status-row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 12px; align-items: end; margin-top: 8px; }
+.slot-status-row .field-block { margin-top: 0; }
+.slot-status-row .btn-secondary { margin-bottom: 1px; }
+@media (max-width: 680px) { .slot-status-row { grid-template-columns: 1fr; } .slot-status-row .btn-secondary { width: 100%; } }
