@@ -120,7 +120,23 @@ export function fetchObjectActivity(openingHex: string, afterCursor: string | nu
   });
 }
 
-export function verifyPaymentReceipt(receiptHex: string): Promise<Record<string, unknown> & { valid: boolean; note: string }> {
+export interface PaymentReceiptVerification {
+  merkle_valid?: boolean;
+  canonical?: boolean;
+  confirmed?: boolean;
+  valid: boolean;
+  note: string;
+  authenticated_summary?: {
+    txid?: string;
+    outputs?: Array<{
+      slot_index: number | string;
+      amount_micronoid: number | string;
+      owner: string;
+    }>;
+  };
+}
+
+export function verifyPaymentReceipt(receiptHex: string): Promise<PaymentReceiptVerification> {
   return requestJson("/api/verify/payment-receipt", {
     method: "POST",
     body: JSON.stringify({ receiptHex }),
