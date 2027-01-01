@@ -207,10 +207,18 @@ test("loopback bridge exposes the official health, recovery, opening, State and 
 
     const paymentReceipt = await fetch("http://127.0.0.1:8787/api/verify/payment-receipt", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ receiptHex: "ef".repeat(64) }),
+      body: JSON.stringify({ receiptHex: "ef".repeat(64), expectedAddress: targetAddress, expectedAmountMicronoid: "5000000" }),
     }).then((r) => r.json());
     assert.equal(paymentReceipt.valid, true);
     assert.equal(paymentReceipt.authenticated_summary.outputs[0].owner, targetAddress);
+    assert.equal(paymentReceipt.expectedDeposit.matched, true);
+
+    const wrongDeposit = await fetch("http://127.0.0.1:8787/api/verify/payment-receipt", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ receiptHex: "ef".repeat(64), expectedAddress: targetAddress, expectedAmountMicronoid: "5000001" }),
+    }).then((r) => r.json());
+    assert.equal(wrongDeposit.valid, false);
+    assert.equal(wrongDeposit.expectedDeposit.matched, false);
 
     paymentReceiptCanonical = false;
     const nonCanonicalPayment = await fetch("http://127.0.0.1:8787/api/verify/payment-receipt", {
