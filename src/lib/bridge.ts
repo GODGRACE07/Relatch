@@ -85,8 +85,8 @@ export interface ContractReceiptVerification {
   input_micronoid?: number | string;
   fee_micronoid?: number | string;
   retained_micronoid?: number | string;
-  original?: { address?: string };
-  successor?: { address?: string } | null;
+  original?: { address?: string; opening_hex?: string };
+  successor?: { address?: string; opening_hex?: string } | null;
   payout?: { address: string; amount_micronoid: number | string } | null;
 }
 
