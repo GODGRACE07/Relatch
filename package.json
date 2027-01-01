@@ -10,7 +10,8 @@
     "typecheck": "tsc -b --pretty",
     "test": "vitest run && node --test bridge/server.test.mjs",
     "test:watch": "vitest",
-    "test:bridge": "node --test bridge/server.test.mjs"
+    "test:bridge": "node --test bridge/server.test.mjs",
+    "bridge": "node bridge/server.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",
