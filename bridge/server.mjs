@@ -238,6 +238,24 @@ export function createBridgeServer({
         }, origin);
       }
 
+      if (request.method === "POST" && url.pathname === "/api/verify/opening") {
+        const input = await readJson(request);
+        const openingHex = assertHex(input.openingHex, "openingHex", 1398, 1398);
+        const result = await rpcCall("paranoid_createObject", [{ kind: "custom", opening_hex: openingHex }]);
+        if (result?.opening_hex?.toLowerCase() !== openingHex) {
+          throw new Error("The installed Parano1d constructor did not return the same canonical opening.");
+        }
+        return sendJson(response, 200, {
+          valid: true,
+          address: result.address,
+          abiVersion: result.abi_version ?? null,
+          openingHex: result.opening_hex,
+          codeId: result.code_id ?? null,
+          state: result.state ?? null,
+          note: "The installed Parano1d constructor accepted this exact 699-byte opening. This is not a funded-state or receipt check.",
+        }, origin);
+      }
+
       if (request.method === "POST" && url.pathname === "/api/instances") {
         const input = await readJson(request);
         const openingHex = assertHex(input.openingHex, "openingHex", 1398, 1398);
