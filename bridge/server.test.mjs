@@ -70,6 +70,11 @@ test("loopback bridge exposes the official health, recovery, opening, State and 
       paranoid_verifyObjectReceipt: { valid: true, height: 100, txid: "receipt-tx", terminal: false, authority: targetAddress, original: { opening_hex: openingHex, address: targetAddress }, successor: null },
       paranoid_walletWatchObject: { address: targetAddress, opening_hex: openingHex, abi_version: 3 },
       paranoid_walletImportObjectReceipt: { valid: true },
+      paranoid_walletGetObjectOpening: { address: targetAddress, opening_hex: openingHex, abi_version: 3, code_id: "code", state: ["1", "2"] },
+      paranoid_getObjectStatus: { slot_index: 7, value: "12345678901234567890", creation_id: "99", empty: false },
+      paranoid_walletListObjectStates: { states: [{ root: "state-root", has_balance: true }], next_root: null, height: 900, tip_hash: "tip-hash" },
+      paranoid_walletListObjectReceipts: { receipts: [{ txid: "call-tx", canonical: true }], next_cursor: null, height: 900, tip_hash: "tip-hash" },
+      paranoid_verifyReceipt: { merkle_valid: true, canonical: true, confirmed: true, authenticated_summary: { txid: "payment-tx", outputs: [{ slot_index: 1, amount_micronoid: "5000000", owner: targetAddress }] } },
     };
     const result = request.method === "paranoid_getBlockHash"
       ? (String(request.params[0]) === "900" ? (reorgDetected ? "changed-tip-hash" : "tip-hash") : "receipt-block-hash")
@@ -151,6 +156,38 @@ test("loopback bridge exposes the official health, recovery, opening, State and 
     assert.ok(calls.includes("paranoid_getNodeStatus"));
     assert.ok(calls.includes("paranoid_createObject"));
     assert.ok(calls.includes("paranoid_getObjectInstances"));
+    const restored = await fetch("http://127.0.0.1:8787/api/object/restore", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ address: targetAddress }),
+    }).then((r) => r.json());
+    assert.equal(restored.restored, true);
+    assert.equal(restored.openingHex, openingHex);
+
+    const objectStatus = await fetch("http://127.0.0.1:8787/api/object/status", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ openingHex, slotIndex: 7 }),
+    }).then((r) => r.json());
+    assert.equal(objectStatus.slot_index, 7);
+
+    const knownStates = await fetch("http://127.0.0.1:8787/api/object/states", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ openingHex, afterRoot: null, limit: 64 }),
+    }).then((r) => r.json());
+    assert.equal(knownStates.states[0].has_balance, true);
+
+    const activity = await fetch("http://127.0.0.1:8787/api/object/activity", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ openingHex, afterCursor: null, limit: 64 }),
+    }).then((r) => r.json());
+    assert.equal(activity.receipts[0].canonical, true);
+
+    const paymentReceipt = await fetch("http://127.0.0.1:8787/api/verify/payment-receipt", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ receiptHex: "ef".repeat(64) }),
+    }).then((r) => r.json());
+    assert.equal(paymentReceipt.valid, true);
+    assert.equal(paymentReceipt.authenticated_summary.outputs[0].owner, targetAddress);
+
     const sharedFile = {
       format: "parano1d-contract",
       version: 1,
