@@ -104,6 +104,18 @@ test("loopback bridge exposes the official health, recovery, opening, State and 
     assert.equal(health.node.synced, true);
     assert.equal(health.node.syncStage, "tip");
 
+    const preflight = await fetch("http://127.0.0.1:8787/api/health", {
+      method: "OPTIONS",
+      headers: {
+        Origin: "http://127.0.0.1:5173",
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Private-Network": "true",
+      },
+    });
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers.get("access-control-allow-private-network"), "true");
+
+
     const recovery = await fetch("http://127.0.0.1:8787/api/recover/vault", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
