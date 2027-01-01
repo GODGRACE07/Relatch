@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ChangeEvent, ReactNode } from "react";
+import ChainScene from "./components/ChainScene";
 import { fetchBridgeHealth, fetchObjectInstances, searchVaultCandidates, verifyObjectReceipt, verifyOpeningWithNode, type BridgeHealth, type VaultSearchResult, type OpeningVerification,
   type Parano1dSharedContractFile, type SharedContractPreview, type SharedContractImportResult,
   inspectSharedContractFile, importSharedContractFile } from "./lib/bridge";
@@ -576,7 +577,7 @@ function App() {
           <section className="page-content">
             <div className="welcome-row">
               <div><div className="eyebrow"><span className="eyebrow-line" /> CONTRACT INTELLIGENCE</div><h1>Recover what<br /><em>you can prove.</em></h1><p className="hero-copy">A careful workspace for reconstructing known contract terms, checking evidence, and carrying verified records.</p></div>
-              <div className="hero-ornament"><div className="orbit orbit-one" /><div className="orbit orbit-two" /><div className="orbit-core"><Link2 size={38} /></div><div className="orbit-node node-a" /><div className="orbit-node node-b" /><div className="orbit-node node-c" /></div>
+              <ChainScene />
             </div>
             <div className="action-strip">
               <div className="action-icon"><RefreshCw size={18} /></div><div className="action-copy"><strong>Start with what you know</strong><span>Build a constrained parameter draft for a supported contract.</span></div>
