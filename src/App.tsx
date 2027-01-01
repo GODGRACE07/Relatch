@@ -854,7 +854,7 @@ function App() {
               <div className="candidate-bottom"><p>{candidate.notice}</p><button className="btn-secondary" onClick={exportCandidate}><ArrowDownToLine size={14} /> Export draft</button></div>
             </div>}
             {notice && <div className="inline-notice"><CircleAlert size={15} />{notice}</div>}
-            <TemplateRecoveryPanel connected={bridgeConnected} onFound={(hex) => { setOpeningHex(hex); setHexResult("idle"); setOpeningVerification(null); setOpeningVerificationError(""); setInstanceResult(null); setInstanceError(""); setPage("proof"); }} />
+            <TemplateRecoveryPanel connected={bridgeConnected} onFound={(hex) => { setOpeningHex(hex); setHexResult("idle"); setOpeningVerification(null); setOpeningVerificationError(""); setSearchResult(null); setInstanceResult(null); setInstanceError(""); setPage("proof"); }} />
           </section>
         )}
 
