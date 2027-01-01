@@ -2,7 +2,7 @@
 
 **Recover · Prove · Carry**
 
-Relatch is a local-first companion for reconstructing constrained Parano1d contract openings, verifying them against the contract commitment, and carrying compatible opening files and receipts between tools.
+Relatch is a local-first companion for reconstructing constrained Parano1d contract openings, validating them through the official constructor, inspecting live contract State, verifying receipts, and carrying official shared contract files between tools.
 
 > Relatch does not recover wallet private keys, bypass contract constraints, or guarantee recovery when required opening parameters are unknown. A verified opening is not proof that a contract instance is funded or spendable.
 
@@ -10,11 +10,11 @@ Relatch is a local-first companion for reconstructing constrained Parano1d contr
 
 - **Recover:** bounded candidate generation for supported standard contracts, beginning with `timelocked_vault`.
 - **Prove:** validate a 699-byte opening with the official Parano1d ABI, inspect matching live State instances on a synced node, and verify contract receipts separately.
-- **Carry:** export a wallet-compatible contract opening and available receipts. Receipt verification is distinct from live-state verification.
+- **Carry:** export and import the official `parano1d-contract` v1 JSON shape. Public terms are exported without secrets; a matching verified contract-call receipt can optionally travel with them. Funding-receipt attachments are not yet supported.
 
 ## Development status
 
-This repository is the clean implementation workspace. Features are marked as implemented only after their behavior has been tested. Live Parano1d node integration and official wallet import require environment-backed integration tests; a frontend build alone does not establish those capabilities.
+The repository includes a responsive client, a loopback-only Node bridge, bounded constructor search, ABI validation, live State paging, contract receipt verification, and official shared-file preview/import routes. GitHub Actions verifies TypeScript, tests and the production build. A live v2.1+ node scenario and an actual official GUI wallet F7 round-trip are still required before claiming end-to-end wallet compatibility.
 
 ## Stack
 
