@@ -66,7 +66,9 @@ function App() {
   const [bridgeBusy, setBridgeBusy] = useState(false);
   const [targetAddress, setTargetAddress] = useState("");
   const [unlockHeightTo, setUnlockHeightTo] = useState("");
+  const [unlockHeightStep, setUnlockHeightStep] = useState("1");
   const [maxFeeTo, setMaxFeeTo] = useState("");
+  const [maxFeeStep, setMaxFeeStep] = useState("1");
   const [searchResult, setSearchResult] = useState<VaultSearchResult | null>(null);
   const [instanceResult, setInstanceResult] = useState<Awaited<ReturnType<typeof fetchObjectInstances>> | null>(null);
   const [instanceError, setInstanceError] = useState("");
@@ -150,15 +152,22 @@ function App() {
     const feeEnd = maxFeeTo.trim() || maxFee;
     const decimal = /^(0|[1-9][0-9]*)$/;
     if (!/^o1[0-9a-z]{20,100}$/.test(targetAddress.trim())) nextErrors.push("Enter the target contract address.");
-    for (const [label, value] of [["Unlock height end", unlockEnd], ["Maximum fee end", feeEnd]]) {
+    for (const [label, value] of [
+      ["Unlock height end", unlockEnd],
+      ["Unlock height step", unlockHeightStep],
+      ["Maximum fee end", feeEnd],
+      ["Maximum fee step", maxFeeStep],
+    ]) {
       if (!decimal.test(value) || BigInt(value) > ((1n << 64n) - 1n)) nextErrors.push(`${label} must be a canonical u64 decimal string.`);
+      else if (label.endsWith("step") && BigInt(value) === 0n) nextErrors.push(`${label} must be greater than zero.`);
     }
-    if (decimal.test(unlockHeight) && decimal.test(unlockEnd) && decimal.test(maxFee) && decimal.test(feeEnd)) {
+    if ([unlockHeight, unlockEnd, unlockHeightStep, maxFee, feeEnd, maxFeeStep].every((value) => decimal.test(value))) {
       if (BigInt(unlockEnd) < BigInt(unlockHeight)) nextErrors.push("Unlock height end must not be lower than its start.");
       if (BigInt(feeEnd) < BigInt(maxFee)) nextErrors.push("Maximum fee end must not be lower than its start.");
-      if (BigInt(unlockEnd) >= BigInt(unlockHeight) && BigInt(feeEnd) >= BigInt(maxFee)) {
-        const count = (BigInt(unlockEnd) - BigInt(unlockHeight) + 1n) * (BigInt(feeEnd) - BigInt(maxFee) + 1n);
-        if (count > 128n) nextErrors.push("This search exceeds 128 candidates. Narrow the ranges.");
+      if (BigInt(unlockHeightStep) > 0n && BigInt(maxFeeStep) > 0n && BigInt(unlockEnd) >= BigInt(unlockHeight) && BigInt(feeEnd) >= BigInt(maxFee)) {
+        const heightCount = (BigInt(unlockEnd) - BigInt(unlockHeight)) / BigInt(unlockHeightStep) + 1n;
+        const feeCount = (BigInt(feeEnd) - BigInt(maxFee)) / BigInt(maxFeeStep) + 1n;
+        if (heightCount * feeCount > 128n) nextErrors.push("This search exceeds 128 candidates. Narrow the ranges or increase the steps.");
       }
     }
     setErrors(nextErrors);
@@ -175,8 +184,8 @@ function App() {
       const result = await searchVaultCandidates({
         owner: owner.trim(),
         targetAddress: targetAddress.trim(),
-        unlockHeight: { from: unlockHeight, to: unlockEnd, step: "1" },
-        maxFee: { from: maxFee, to: feeEnd, step: "1" },
+        unlockHeight: { from: unlockHeight, to: unlockEnd, step: unlockHeightStep },
+        maxFee: { from: maxFee, to: feeEnd, step: maxFeeStep },
         limit: 128,
       });
       setSearchResult(result);
@@ -218,6 +227,37 @@ function App() {
       });
     } catch (error) {
       setInstanceError(error instanceof Error ? error.message : "Instance query failed.");
+    } finally {
+      setBridgeBusy(false);
+      void refreshNode();
+    }
+  };
+
+  const loadMoreInstances = async () => {
+    const match = searchResult?.matches[0];
+    const current = instanceResult;
+    if (!match || !current || current.next_slot === null) return;
+    if (!bridgeSynced) {
+      setInstanceError("Current State queries are disabled until the local node reports synced.");
+      return;
+    }
+    setBridgeBusy(true);
+    setInstanceError("");
+    try {
+      const next = await fetchObjectInstances(match.opening_hex, current.next_slot, 64);
+      const sameSnapshot = String(next.height) === String(current.height) && next.tip_hash === current.tip_hash;
+      if (!sameSnapshot) {
+        setInstanceResult(next);
+        setInstanceError("The canonical tip changed while paging. The list was restarted from the new snapshot; review it before relying on the rows.");
+      } else {
+        setInstanceResult({
+          ...current,
+          slots: [...current.slots, ...next.slots],
+          next_slot: next.next_slot,
+        });
+      }
+    } catch (error) {
+      setInstanceError(error instanceof Error ? error.message : "Could not load the next State page.");
     } finally {
       setBridgeBusy(false);
       void refreshNode();
@@ -349,7 +389,7 @@ function App() {
       <div className="sidebar-bottom">
         <div className="connection-card">
           <div className="connection-title"><span className={bridgeConnected ? "online-dot" : "pulse-dot"} /> Node connection</div>
-          <strong>{bridgeReady ? "Node synced" : bridgeConnected ? "Node syncing" : "Not connected"}</strong>
+          <strong>{bridgeSynced ? "Node synced" : bridgeConnected ? "Node syncing" : "Not connected"}</strong>
           <p>{bridgeConnected ? `ABI ${bridgeHealth?.node?.abiVersion ?? "—"} · ${bridgeHealth?.node?.syncStage ?? "unknown"}` : "Live network access needs the private local bridge."}</p>
           <button className="connection-link" onClick={refreshNode}>{bridgeBusy ? "Checking…" : "Refresh node status"} <RefreshCw size={13} /></button>
         </div>
@@ -369,7 +409,7 @@ function App() {
             <div className="breadcrumbs"><span>Relatch</span><ChevronRight size={14} /><strong>{current.label}</strong></div>
           </div>
           <div className="topbar-right">
-            <div className={`network-pill ${bridgeConnected ? "network-online" : ""}`}><span className={bridgeConnected ? "online-dot" : "offline-dot"} /> {bridgeReady ? "Node synced" : bridgeConnected ? "Node syncing" : "Node offline"}</div>
+            <div className={`network-pill ${bridgeConnected ? "network-online" : ""}`}><span className={bridgeConnected ? "online-dot" : "offline-dot"} /> {bridgeSynced ? "Node synced" : bridgeConnected ? "Node syncing" : "Node offline"}</div>
             <div className="avatar">G</div>
           </div>
         </header>
@@ -403,7 +443,7 @@ function App() {
                 <StatusLine label="Browser workspace" value="Ready" good />
                 <StatusLine label="Recovery model" value="Input draft only" />
                 <StatusLine label="Protocol constructor" value={bridgeConnected ? "Official RPC available" : "Waiting for local node"} good={bridgeConnected} />
-                <StatusLine label="Parano1d node" value={bridgeConnected ? `${bridgeHealth?.node?.synced ? "Synced" : "Not synced"} · height ${bridgeHealth?.node?.chainHeight}` : "Not connected"} good={bridgeReady} />
+                <StatusLine label="Parano1d node" value={bridgeConnected ? `${bridgeHealth?.node?.synced ? "Synced" : "Not synced"} · height ${bridgeHealth?.node?.chainHeight}` : "Not connected"} good={bridgeSynced} />
                 <StatusLine label="Official wallet import" value="Not validated" />
                 <div className="status-note"><CircleAlert size={15} /> No chain or wallet claims are made until verified.</div>
               </div>
@@ -422,13 +462,15 @@ function App() {
                 <div className="template-card selected"><div className="template-icon"><LockKeyhole size={18} /></div><div><strong>Timelocked vault</strong><span>Owner · Unlock height · Maximum fee</span></div><Check size={17} className="selected-check" /></div>
                 <div className="field-block"><label htmlFor="owner">Known public owner address</label><input id="owner" value={owner} onChange={(e) => setOwner(e.target.value)} placeholder="o1…" autoComplete="off" spellCheck={false} /><small>Public contract parameter only. Never enter a private key or seed phrase.</small></div>
                 <div className="field-block"><label htmlFor="target">Target contract address <span>REQUIRED FOR NODE SEARCH</span></label><input id="target" value={targetAddress} onChange={(e) => setTargetAddress(e.target.value)} placeholder="o1… address derived from the original terms" autoComplete="off" spellCheck={false} /></div>
-                <div className="field-row">
+                <div className="field-row three">
                   <div className="field-block"><label htmlFor="unlock">Unlock height · from</label><input id="unlock" inputMode="numeric" type="text" value={unlockHeight} onChange={(e) => setUnlockHeight(e.target.value)} placeholder="e.g. 446900" /></div>
                   <div className="field-block"><label htmlFor="unlock-to">Unlock height · to</label><input id="unlock-to" inputMode="numeric" type="text" value={unlockHeightTo} onChange={(e) => setUnlockHeightTo(e.target.value)} placeholder={unlockHeight || "same as from"} /></div>
+                  <div className="field-block"><label htmlFor="unlock-step">Height step</label><input id="unlock-step" inputMode="numeric" type="text" value={unlockHeightStep} onChange={(e) => setUnlockHeightStep(e.target.value)} /></div>
                 </div>
-                <div className="field-row">
+                <div className="field-row three">
                   <div className="field-block"><label htmlFor="fee">Maximum fee · from (μNOID)</label><input id="fee" inputMode="numeric" type="text" value={maxFee} onChange={(e) => setMaxFee(e.target.value)} placeholder="e.g. 250" /></div>
                   <div className="field-block"><label htmlFor="fee-to">Maximum fee · to (μNOID)</label><input id="fee-to" inputMode="numeric" type="text" value={maxFeeTo} onChange={(e) => setMaxFeeTo(e.target.value)} placeholder={maxFee || "same as from"} /></div>
+                  <div className="field-block"><label htmlFor="fee-step">Fee step</label><input id="fee-step" inputMode="numeric" type="text" value={maxFeeStep} onChange={(e) => setMaxFeeStep(e.target.value)} /></div>
                 </div>
                 {errors.length > 0 && <div className="error-box">{errors.map((error) => <div key={error}><CircleAlert size={14} />{error}</div>)}</div>}
                 <div className="form-footer"><span><Shield size={14} /> No secrets · maximum 128 candidates</span><div className="form-actions"><button className="btn-secondary" onClick={prepareCandidate}>Local draft</button><button className="btn-primary" onClick={searchOnNode} disabled={bridgeBusy || !bridgeConnected}>{bridgeBusy ? "Searching…" : "Search with node"} <ArrowRight size={15} /></button></div></div>
@@ -446,7 +488,7 @@ function App() {
               {searchResult.matches.map((match, index) => <div className="match-row" key={match.address + index}><div><span>DERIVED OPENING</span><strong>{match.address}</strong><code>{match.opening_hex.slice(0, 44)}…</code></div><button className="btn-secondary" onClick={() => { setOpeningHex(match.opening_hex); go("proof"); }}>Inspect proof <ArrowRight size={14} /></button></div>)}
               {searchResult.matches.length > 0 && <div className="candidate-bottom"><p>Address equality is the official constructor match. It does not establish that any instance is currently funded.</p><button className="btn-primary" onClick={inspectInstances} disabled={bridgeBusy || !bridgeSynced}>{bridgeBusy ? "Querying…" : bridgeSynced ? "Find funded instances" : "Node must sync first"} <ArrowRight size={14} /></button></div>}
               {instanceError && <div className="error-box"><div><CircleAlert size={14} />{instanceError}</div></div>}
-              {instanceResult && <div className="instance-results"><div className="instance-header"><strong>Live State snapshot</strong><span>Height {String(instanceResult.height)}</span></div>{instanceResult.slots.length === 0 ? <p className="result-note">No instances returned for this opening at the observed tip.</p> : instanceResult.slots.map((slot) => <div className="instance-row" key={slot.slot_index}><span>Slot {slot.slot_index}</span><strong>{slot.empty ? "Empty" : `${String(slot.value)} μNOID`}</strong><code>Creation ID: {String(slot.creation_id)}</code></div>)}<small>Tip hash: {instanceResult.tip_hash}</small></div>}
+              {instanceResult && <div className="instance-results"><div className="instance-header"><strong>Live State snapshot</strong><span>Height {String(instanceResult.height)}</span></div>{instanceResult.slots.length === 0 ? <p className="result-note">No instances returned for this opening at the observed tip.</p> : instanceResult.slots.map((slot) => <div className="instance-row" key={slot.slot_index}><span>Slot {slot.slot_index}</span><strong>{slot.empty ? "Empty" : `${String(slot.value)} μNOID`}</strong><code>Creation ID: {String(slot.creation_id)}</code></div>)}<small>Tip hash: {instanceResult.tip_hash}</small>{instanceResult.next_slot !== null && <button className="btn-secondary load-more" onClick={loadMoreInstances} disabled={bridgeBusy || !bridgeSynced}>{bridgeBusy ? "Loading…" : `Load next State page from slot ${instanceResult.next_slot}`}</button>}</div>}
             </div>}
             {candidate && <div className="panel candidate-panel">
               <div className="candidate-top"><div><span className="section-kicker">LOCAL RESULT</span><h3>Parameter draft prepared</h3></div><span className="draft-badge"><span /> DRAFT · UNVERIFIED</span></div>
@@ -528,11 +570,12 @@ function App() {
             <PageIntro kicker="PREFERENCES & CONNECTIONS" title={<>Your environment,<br /><em>your control.</em></>} desc="Configure the integration boundary. Node access stays on a private bridge and is not exposed to the browser." />
             <div className="settings-grid">
               <div className="panel settings-panel">
-                <div className="panel-head"><div><span className="section-kicker">NETWORK</span><h3>Parano1d node</h3></div><span className="offline-tag"><span /> DISCONNECTED</span></div>
-                <div className="setting-callout"><div className="setting-icon"><Network size={20} /></div><div><strong>No node connected</strong><p>Live state queries are disabled. A secure bridge, protocol version check, and synchronization check are required.</p></div></div>
-                <div className="settings-row"><span>RPC access</span><strong>Not configured</strong></div>
-                <div className="settings-row"><span>Contract protocol</span><strong>Not detected</strong></div>
-                <div className="settings-row"><span>Sync status</span><strong>Unknown</strong></div>
+                <div className="panel-head"><div><span className="section-kicker">NETWORK</span><h3>Parano1d node</h3></div><span className={`offline-tag ${bridgeSynced ? "is-synced" : ""}`}><span /> {bridgeSynced ? "SYNCED" : bridgeConnected ? "SYNCING" : "DISCONNECTED"}</span></div>
+                <div className="setting-callout"><div className="setting-icon"><Network size={20} /></div><div><strong>{bridgeSynced ? "Parano1d node synced" : bridgeConnected ? "Node connected, sync incomplete" : "No node connected"}</strong><p>{bridgeSynced ? "Current State queries and contract receipt verification are available." : bridgeConnected ? "Constructor-based recovery is available; current State and receipt verification remain locked until sync completes." : "Start the local bridge beside your Parano1d node to enable RPC-backed workflows."}</p></div></div>
+                <div className="settings-row"><span>RPC access</span><strong>{bridgeConnected ? "Connected" : "Not connected"}</strong></div>
+                <div className="settings-row"><span>Contract protocol</span><strong>{bridgeHealth?.node?.abiVersion ? `ABI ${bridgeHealth.node.abiVersion}` : "Not detected"}</strong></div>
+                <div className="settings-row"><span>Sync status</span><strong>{bridgeConnected ? `${bridgeHealth?.node?.syncStage ?? "unknown"} · ${bridgeSynced ? "synced" : "not synced"}` : "Unknown"}</strong></div>
+                <div className="settings-row"><span>Observed height</span><strong>{bridgeHealth?.node?.chainHeight ?? "—"}</strong></div>
                 <div className="security-callout"><LockKeyhole size={16} /><span>Never expose node owner RPC directly to the public internet. Do not add secrets to VITE_ environment variables.</span></div>
               </div>
               <div className="panel settings-panel">
