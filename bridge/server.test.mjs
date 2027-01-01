@@ -56,6 +56,7 @@ test("loopback bridge exposes the official health, recovery, opening, State and 
   const targetAddress = "o1abcdefghijklmnopqrstuvwxyz1234567890";
   const openingHex = "ab".repeat(699);
   let observedVaultDefinition = null;
+  let reorgDetected = false;
   const fakeFetch = async (_url, init) => {
     const request = parseLosslessJson(init.body);
     calls.push(request.method);
@@ -71,7 +72,7 @@ test("loopback bridge exposes the official health, recovery, opening, State and 
       paranoid_walletImportObjectReceipt: { valid: true },
     };
     const result = request.method === "paranoid_getBlockHash"
-      ? (String(request.params[0]) === "900" ? "tip-hash" : "receipt-block-hash")
+      ? (String(request.params[0]) === "900" ? (reorgDetected ? "changed-tip-hash" : "tip-hash") : "receipt-block-hash")
       : results[request.method];
     return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result }), {
       status: 200,
@@ -135,6 +136,17 @@ test("loopback bridge exposes the official health, recovery, opening, State and 
     assert.equal(receipt.txid, "receipt-tx");
     assert.equal(receipt.canonical, true);
     assert.equal(receipt.block_hash, "receipt-block-hash");
+
+    reorgDetected = true;
+    const reorgResponse = await fetch("http://127.0.0.1:8787/api/verify/receipt", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ receiptHex: "cd".repeat(64) }),
+    });
+    const reorgPayload = await reorgResponse.json();
+    assert.equal(reorgResponse.status, 400);
+    assert.match(reorgPayload.error, /chain changed while checking/);
+    reorgDetected = false;
 
     assert.ok(calls.includes("paranoid_getNodeStatus"));
     assert.ok(calls.includes("paranoid_createObject"));
