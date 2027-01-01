@@ -57,6 +57,7 @@ test("loopback bridge exposes the official health, recovery, opening, State and 
   const openingHex = "ab".repeat(699);
   let observedVaultDefinition = null;
   let observedPaymentDefinition = null;
+  const observedGenericDefinitions = [];
   let reorgDetected = false;
   let paymentReceiptCanonical = true;
   const fakeFetch = async (_url, init) => {
@@ -65,6 +66,7 @@ test("loopback bridge exposes the official health, recovery, opening, State and 
     if (request.method === "paranoid_createObject") {
       if (request.params[0]?.kind === "timelocked_vault") observedVaultDefinition = request.params[0];
       if (request.params[0]?.kind === "refundable_payment") observedPaymentDefinition = request.params[0];
+      if (["timelocked_vault", "refundable_payment", "allowance_wallet", "period_budget_wallet", "recurring_payment", "tranche_vesting"].includes(request.params[0]?.kind)) observedGenericDefinitions.push(request.params[0]);
     }
     const results = {
       paranoid_getContractProtocol: { abi_version: 3, runtime_available: true, tip_height: 900 },
@@ -139,6 +141,29 @@ test("loopback bridge exposes the official health, recovery, opening, State and 
     assert.ok(isLosslessNumber(observedPaymentDefinition.expiry_height));
     assert.ok(isLosslessNumber(observedPaymentDefinition.max_fee_micronoid));
     assert.equal(observedPaymentDefinition.expiry_height.toString(), "9007199254740993");
+
+    const templateCases = [
+      { definition: { kind: "timelocked_vault", owner: targetAddress, unlock_height: "42", max_fee_micronoid: "1" }, ranges: { unlock_height: { from: "42", to: "42", step: "1" } } },
+      { definition: { kind: "refundable_payment", payer: targetAddress, payee: targetAddress, expiry_height: "42", max_fee_micronoid: "1" }, ranges: { expiry_height: { from: "42", to: "42", step: "1" } } },
+      { definition: { kind: "allowance_wallet", spending_key: targetAddress, recovery_key: targetAddress, payout_recipient: null, recover_at: "42", max_fee_micronoid: "1", max_payout_micronoid: "2", min_retained_micronoid: "3" }, ranges: { recover_at: { from: "42", to: "42", step: "1" } } },
+      { definition: { kind: "period_budget_wallet", spending_key: targetAddress, recovery_key: targetAddress, payout_recipient: null, recover_at: "42", max_fee_micronoid: "1", max_payout_micronoid: "2", min_retained_micronoid: "3", start_height: "4", period_blocks: "5", budget_micronoid: "6" }, ranges: { recover_at: { from: "42", to: "42", step: "1" } } },
+      { definition: { kind: "recurring_payment", payer: targetAddress, payee: targetAddress, first_due_height: "4", period_blocks: "5", payment_micronoid: "6", recover_at: "42", max_fee_micronoid: "1" }, ranges: { recover_at: { from: "42", to: "42", step: "1" } } },
+      { definition: { kind: "tranche_vesting", beneficiary: targetAddress, first_unlock_height: "4", period_blocks: "5", tranche_micronoid: "6", mature_at: "42", max_fee_micronoid: "1" }, ranges: { mature_at: { from: "42", to: "42", step: "1" } } },
+    ];
+    for (const item of templateCases) {
+      const recovered = await fetch("http://127.0.0.1:8787/api/recover/template", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...item, targetAddress, limit: 1 }),
+      }).then((r) => r.json());
+      assert.equal(recovered.status, "match_found", item.definition.kind);
+      assert.equal(recovered.checkedCandidates, 1, item.definition.kind);
+      assert.equal(recovered.matches[0].address, targetAddress, item.definition.kind);
+    }
+    for (const kind of ["timelocked_vault", "refundable_payment", "allowance_wallet", "period_budget_wallet", "recurring_payment", "tranche_vesting"]) {
+      assert.ok(observedGenericDefinitions.some((definition) => definition.kind === kind), `constructor invoked for ${kind}`);
+    }
+    assert.ok(isLosslessNumber(observedGenericDefinitions.find((definition) => definition.kind === "tranche_vesting").mature_at));
 
     const opening = await fetch("http://127.0.0.1:8787/api/verify/opening", {
       method: "POST",
