@@ -1,11 +1,32 @@
 import http from "node:http";
 import { pathToFileURL } from "node:url";
+import { isLosslessNumber, parse as parseLosslessJson } from "lossless-json";
 
 const U64_MAX = (1n << 64n) - 1n;
 const DEFAULT_RPC_URL = "http://127.0.0.1:9601";
 const DEFAULT_ORIGINS = ["http://127.0.0.1:5173", "http://localhost:5173"];
 const MAX_JSON_BODY = 64 * 1024;
 const MAX_RECEIPT_HEX = 2_221_248; // 1,110,624 decoded bytes per Parano1d contract API.
+
+export function normalizeRpcNumbers(value) {
+  if (isLosslessNumber(value)) {
+    const exact = value.toString();
+    if (/^-?(0|[1-9][0-9]*)$/.test(exact)) {
+      const numeric = Number(exact);
+      if (Number.isSafeInteger(numeric) && BigInt(numeric).toString() === exact) return numeric;
+      return exact;
+    }
+    const numeric = Number(exact);
+    return Number.isFinite(numeric) ? numeric : exact;
+  }
+  if (Array.isArray(value)) return value.map(normalizeRpcNumbers);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, normalizeRpcNumbers(item)]),
+    );
+  }
+  return value;
+}
 
 export function parseU64(value, field) {
   if (typeof value !== "string" || !/^(0|[1-9][0-9]*)$/.test(value)) {
@@ -122,7 +143,13 @@ export function createBridgeServer({
         signal: controller.signal,
       });
       if (!response.ok) throw new Error(`Parano1d RPC returned HTTP ${response.status}.`);
-      const payload = await response.json();
+      const rawPayload = await response.text();
+      let payload;
+      try {
+        payload = normalizeRpcNumbers(parseLosslessJson(rawPayload));
+      } catch {
+        throw new Error("Parano1d RPC returned invalid JSON.");
+      }
       if (payload?.error) {
         const error = new Error(typeof payload.error.message === "string" ? payload.error.message : "Parano1d RPC returned an error.");
         error.rpcCode = payload.error.code;
