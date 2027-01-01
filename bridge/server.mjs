@@ -140,7 +140,7 @@ export function validateSharedContractFile(value) {
   if (value.format !== "parano1d-contract" || value.version !== 1) {
     throw new Error("Unsupported Parano1d shared contract format or version.");
   }
-  if (typeof value.name !== "string" || value.name.length > 80 || /[\\u0000-\\u001f\\u007f]/.test(value.name)) {
+  if (typeof value.name !== "string" || value.name.length > 80 || /[\u0000-\u001f\u007f]/.test(value.name)) {
     throw new Error("The shared contract name is invalid or too long.");
   }
   const openingHex = assertHex(value.opening_hex, "opening_hex", 1398, 1398);
