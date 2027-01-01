@@ -1,0 +1,280 @@
+import http from "node:http";
+import { pathToFileURL } from "node:url";
+
+const U64_MAX = (1n << 64n) - 1n;
+const DEFAULT_RPC_URL = "http://127.0.0.1:9601";
+const DEFAULT_ORIGINS = ["http://127.0.0.1:5173", "http://localhost:5173"];
+const MAX_JSON_BODY = 64 * 1024;
+const MAX_RECEIPT_HEX = 2_221_248; // 1,110,624 decoded bytes per Parano1d contract API.
+
+export function parseU64(value, field) {
+  if (typeof value !== "string" || !/^(0|[1-9][0-9]*)$/.test(value)) {
+    throw new Error(`${field} must be a canonical unsigned decimal string.`);
+  }
+  const parsed = BigInt(value);
+  if (parsed > U64_MAX) throw new Error(`${field} exceeds the u64 maximum.`);
+  return parsed;
+}
+
+export function makeRange(input, field) {
+  if (!input || typeof input !== "object") throw new Error(`${field} range is required.`);
+  const from = parseU64(input.from, `${field}.from`);
+  const to = parseU64(input.to, `${field}.to`);
+  const step = parseU64(input.step ?? "1", `${field}.step`);
+  if (step === 0n) throw new Error(`${field}.step must be greater than zero.`);
+  if (from > to) throw new Error(`${field}.from must not exceed ${field}.to.`);
+  return { from, to, step, count: ((to - from) / step) + 1n };
+}
+
+export function validateSearchInput(input) {
+  if (!input || typeof input !== "object") throw new Error("A JSON request body is required.");
+  const owner = typeof input.owner === "string" ? input.owner.trim() : "";
+  const targetAddress = typeof input.targetAddress === "string" ? input.targetAddress.trim() : "";
+  if (!/^o1[0-9a-z]{20,100}$/.test(owner)) throw new Error("Owner must be a canonical-looking public Parano1d o1 address.");
+  if (!/^o1[0-9a-z]{20,100}$/.test(targetAddress)) throw new Error("Target contract address must be a public Parano1d o1 address.");
+  const unlock = makeRange(input.unlockHeight, "unlockHeight");
+  const fee = makeRange(input.maxFee, "maxFee");
+  const total = unlock.count * fee.count;
+  const limit = input.limit === undefined ? 128 : input.limit;
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 128) {
+    throw new Error("Candidate limit must be a whole number from 1 to 128.");
+  }
+  if (total > BigInt(limit)) {
+    throw new Error(`The requested search contains ${total} candidates; the current safety limit is ${limit}. Narrow the ranges or increase the step.`);
+  }
+  return { owner, targetAddress, unlock, fee, total: Number(total), limit };
+}
+
+function assertLoopbackRpcUrl(rawUrl) {
+  const url = new URL(rawUrl);
+  const allowedHosts = new Set(["127.0.0.1", "localhost", "[::1]"]);
+  if (url.protocol !== "http:" || !allowedHosts.has(url.hostname) || url.username || url.password) {
+    throw new Error("PARANO1D_RPC_URL must be an HTTP URL on loopback (127.0.0.1, localhost, or ::1).");
+  }
+  return url.toString();
+}
+
+function isLoopbackAddress(address = "") {
+  return address === "127.0.0.1" || address === "::1" || address === "::ffff:127.0.0.1";
+}
+
+function sendJson(response, status, value, origin = null) {
+  const headers = {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+  };
+  if (origin) {
+    headers["Access-Control-Allow-Origin"] = origin;
+    headers["Vary"] = "Origin";
+  }
+  response.writeHead(status, headers);
+  response.end(JSON.stringify(value));
+}
+
+async function readJson(request, maxBytes = MAX_JSON_BODY) {
+  let size = 0;
+  const chunks = [];
+  for await (const chunk of request) {
+    size += chunk.length;
+    if (size > maxBytes) throw Object.assign(new Error("Request body is too large."), { statusCode: 413 });
+    chunks.push(chunk);
+  }
+  if (!chunks.length) return {};
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch {
+    throw Object.assign(new Error("Request body must be valid JSON."), { statusCode: 400 });
+  }
+}
+
+function assertHex(value, field, exactLength = null, maxLength = 2_221_248) {
+  if (typeof value !== "string") throw new Error(`${field} must be a hexadecimal string.`);
+  const hex = value.trim().replace(/^0x/i, "");
+  if (!hex || hex.length % 2 !== 0 || hex.length > maxLength || !/^[0-9a-f]+$/i.test(hex)) {
+    throw new Error(`${field} must be valid even-length hexadecimal within the size limit.`);
+  }
+  if (exactLength !== null && hex.length !== exactLength) {
+    throw new Error(`${field} must encode exactly ${exactLength / 2} bytes.`);
+  }
+  return hex.toLowerCase();
+}
+
+export function createBridgeServer({
+  rpcUrl = DEFAULT_RPC_URL,
+  allowedOrigins = DEFAULT_ORIGINS,
+  fetchImpl = fetch,
+} = {}) {
+  const safeRpcUrl = assertLoopbackRpcUrl(rpcUrl);
+  const originSet = new Set(allowedOrigins);
+  let requestId = 0;
+
+  async function rpcCall(method, params) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 12_000);
+    try {
+      const response = await fetchImpl(safeRpcUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: ++requestId, method, params }),
+        signal: controller.signal,
+      });
+      if (!response.ok) throw new Error(`Parano1d RPC returned HTTP ${response.status}.`);
+      const payload = await response.json();
+      if (payload?.error) {
+        const error = new Error(typeof payload.error.message === "string" ? payload.error.message : "Parano1d RPC returned an error.");
+        error.rpcCode = payload.error.code;
+        throw error;
+      }
+      if (!Object.prototype.hasOwnProperty.call(payload ?? {}, "result")) {
+        throw new Error("Parano1d RPC returned an invalid JSON-RPC response.");
+      }
+      return payload.result;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  async function handle(request, response) {
+    const origin = request.headers.origin ?? null;
+    const remoteAddress = request.socket.remoteAddress ?? "";
+    const host = request.headers.host ?? "";
+    if (!isLoopbackAddress(remoteAddress) || !["127.0.0.1:8787", "localhost:8787", "[::1]:8787"].includes(host)) {
+      return sendJson(response, 403, { error: "Loopback access only." });
+    }
+    if (origin && !originSet.has(origin)) {
+      return sendJson(response, 403, { error: "Browser origin is not allowed." });
+    }
+    if (request.method === "OPTIONS") {
+      response.writeHead(204, {
+        "Access-Control-Allow-Origin": origin ?? "null",
+        "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+        "Access-Control-Allow-Headers": "Content-Type",
+        "Access-Control-Max-Age": "600",
+        Vary: "Origin",
+      });
+      return response.end();
+    }
+
+    const url = new URL(request.url ?? "/", "http://127.0.0.1:8787");
+    try {
+      if (request.method === "GET" && url.pathname === "/api/health") {
+        const [protocolResult, chainResult] = await Promise.allSettled([
+          rpcCall("paranoid_getContractProtocol", []),
+          rpcCall("paranoid_getChainInfo", []),
+        ]);
+        if (protocolResult.status === "rejected" || chainResult.status === "rejected") {
+          return sendJson(response, 503, {
+            connected: false,
+            node: null,
+            message: "The local Parano1d node did not answer both read-only status requests.",
+          }, origin);
+        }
+        const protocol = protocolResult.value;
+        const chain = chainResult.value;
+        return sendJson(response, 200, {
+          connected: true,
+          node: {
+            abiVersion: protocol.abi_version ?? null,
+            runtimeAvailable: protocol.runtime_available === true,
+            protocolTipHeight: String(protocol.tip_height ?? ""),
+            chainHeight: String(chain.height ?? ""),
+            tipHash: chain.best_hash ?? null,
+          },
+          checkedAt: new Date().toISOString(),
+        }, origin);
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/recover/vault") {
+        const input = validateSearchInput(await readJson(request));
+        const matches = [];
+        let checked = 0;
+        const unlockValues = [];
+        for (let value = input.unlock.from; value <= input.unlock.to && value <= U64_MAX; value += input.unlock.step) unlockValues.push(value);
+        const feeValues = [];
+        for (let value = input.fee.from; value <= input.fee.to && value <= U64_MAX; value += input.fee.step) feeValues.push(value);
+        const combinations = [];
+        for (const unlockHeight of unlockValues) {
+          for (const maxFee of feeValues) combinations.push({ unlockHeight, maxFee });
+        }
+        let cursor = 0;
+        const worker = async () => {
+          while (true) {
+            const index = cursor++;
+            if (index >= combinations.length) return;
+            const candidate = combinations[index];
+            const object = await rpcCall("paranoid_createObject", [{
+              kind: "timelocked_vault",
+              owner: input.owner,
+              unlock_height: candidate.unlockHeight.toString(),
+              max_fee_micronoid: candidate.maxFee.toString(),
+            }]);
+            checked += 1;
+            if (object?.address === input.targetAddress && typeof object.opening_hex === "string") {
+              matches.push({
+                address: object.address,
+                opening_hex: object.opening_hex,
+                unlock_height: candidate.unlockHeight.toString(),
+                max_fee_micronoid: candidate.maxFee.toString(),
+                abi_version: object.abi_version ?? null,
+              });
+            }
+          }
+        };
+        await Promise.all(Array.from({ length: Math.min(4, combinations.length) }, () => worker()));
+        return sendJson(response, 200, {
+          status: matches.length ? "match_found" : "no_match_within_bounds",
+          checkedCandidates: checked,
+          matches,
+          note: matches.length
+            ? "The official local Parano1d constructor returned an opening whose address matches the supplied target. This does not prove any instance is funded."
+            : "No matching address was found inside the exact supplied ranges. This does not prove that no valid opening exists outside those bounds.",
+        }, origin);
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/instances") {
+        const input = await readJson(request);
+        const openingHex = assertHex(input.openingHex, "openingHex", 1398, 1398);
+        const fromSlot = input.fromSlot ?? 0;
+        const limit = input.limit ?? 64;
+        if (!Number.isSafeInteger(fromSlot) || fromSlot < 0 || fromSlot > 0xffffffff) throw new Error("fromSlot must be a u32.");
+        if (!Number.isSafeInteger(limit) || limit < 1 || limit > 256) throw new Error("limit must be from 1 to 256.");
+        const result = await rpcCall("paranoid_getObjectInstances", [openingHex, fromSlot, limit]);
+        return sendJson(response, 200, { ...result, queriedAt: new Date().toISOString() }, origin);
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/verify/receipt") {
+        const input = await readJson(request, MAX_RECEIPT_HEX + 1024);
+        const receiptHex = assertHex(input.receiptHex, "receiptHex", null, MAX_RECEIPT_HEX);
+        const result = await rpcCall("paranoid_verifyObjectReceipt", [receiptHex]);
+        return sendJson(response, 200, { ...result, verifiedAt: new Date().toISOString() }, origin);
+      }
+
+      return sendJson(response, 404, { error: "Route not found." }, origin);
+    } catch (error) {
+      const status = error?.statusCode ?? (error?.name === "AbortError" ? 504 : 400);
+      return sendJson(response, status, {
+        error: error?.message ?? "Bridge request failed.",
+        rpcCode: error?.rpcCode ?? null,
+      }, origin);
+    }
+  }
+
+  return http.createServer((request, response) => {
+    void handle(request, response);
+  });
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const rpcUrl = process.env.PARANO1D_RPC_URL ?? DEFAULT_RPC_URL;
+  const allowedOrigins = [
+    ...DEFAULT_ORIGINS,
+    ...(process.env.RELATCH_ALLOWED_ORIGIN ? [process.env.RELATCH_ALLOWED_ORIGIN] : []),
+  ];
+  const server = createBridgeServer({ rpcUrl, allowedOrigins });
+  server.listen(8787, "127.0.0.1", () => {
+    process.stdout.write("Relatch bridge listening on 127.0.0.1:8787 (loopback only).\n");
+  });
+}
