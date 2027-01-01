@@ -33,7 +33,7 @@ The State, activity and receipt routes require `synced=true`. Cursor pagination 
 
 ## Contract behavior
 
-The first supported recovery templates are `timelocked_vault` and `refundable_payment`. Vault recovery searches owner, unlock height and maximum fee. Refundable-payment recovery searches the known payer, payee, expiry height and maximum fee. Both are bounded to at most 128 constructor calls per request, use lossless u64 values, and compare the official constructor's canonical address to the supplied target. Do not infer or silently fill unknown payer, payee, expiry, or fee values.
+All six official ABI 3 templates are supported by the generic bounded constructor route: `timelocked_vault`, `refundable_payment`, `allowance_wallet`, `period_budget_wallet`, `recurring_payment`, and `tranche_vesting`. The UI requires all known public address and numeric terms; selected numeric fields may be supplied as explicit inclusive ranges. Each request is capped at 128 candidates, numeric constructor values use lossless u64 encoding, and only an exact official-constructor address match is accepted. Unknown fixed parameters are never guessed. The legacy dedicated vault and refundable-payment routes remain available.
 
 ## State semantics
 
