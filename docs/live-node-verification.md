@@ -13,13 +13,15 @@ This procedure is for the final checks that GitHub-hosted mocks cannot prove.
 
 **Preferred:** open the official Parano1d GUI on this PC and allow its local node to synchronize. Keep the GUI open while running the test. The bridge accesses the local node's owner-scope RPC on loopback.
 
-**If no local node is installed:** from the Relatch repository in Windows PowerShell, run:
+**If the official GUI is not installed:** download the official [Parano1d GUI v2.1.0 Windows installer](https://github.com/ignotusnemo/parano1d/releases/download/v2.1.0/parano1d-gui-v2.1.0-windows-x86_64-setup.exe). Its published SHA-256 is `26ab9395ebac58e5754adb67ac5865d46d840890a65178cfe0d25f8bb94e3ab1`. Install it, open the GUI, and let its local node sync. This is the simplest way to test the GUI and local RPC together.
+
+**If no local node is installed and you want Core without the GUI:** from the Relatch repository in Windows PowerShell, run:
 
 ```powershell
 .\scripts\setup-parano1d-core.ps1
 ```
 
-The helper downloads the official Parano1d Core v2.1.0 Windows x64 archive, checks the pinned SHA-256 before extraction, checks hardware compatibility, and starts ordinary node mode (not miner mode). RPC listens only on 127.0.0.1. The first synchronization can take time. It does not create a contract transaction or spend NOID.
+The helper downloads the official Parano1d Core v2.1.0 Windows x64 archive, checks the pinned SHA-256 before extraction, checks hardware compatibility, and starts ordinary node mode (not miner mode). RPC listens only on 127.0.0.1. The first synchronization can take time. It does not create a contract transaction or spend NOID. If you used this separate Core helper for the API test, stop that helper before launching a GUI that starts its own node on the same default RPC port.
 
 You can stop only the Core process created by this helper with:
 
