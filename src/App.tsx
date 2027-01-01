@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import type { ChangeEvent, ReactNode } from "react";
-import ChainScene from "./components/ChainScene";
+const ChainScene = lazy(() => import("./components/ChainScene"));
 import TemplateRecoveryPanel from "./components/TemplateRecoveryPanel";
 import NodeRecordsPanel from "./components/NodeRecordsPanel";
 import { fetchBridgeHealth, fetchObjectInstances, searchVaultCandidates, verifyObjectReceipt, verifyOpeningWithNode, type BridgeHealth, type VaultSearchResult, type OpeningVerification,
@@ -755,7 +755,7 @@ function App() {
           <section className="page-content">
             <div className="welcome-row">
               <div><div className="eyebrow"><span className="eyebrow-line" /> CONTRACT INTELLIGENCE</div><h1>Recover what<br /><em>you can prove.</em></h1><p className="hero-copy">A careful workspace for reconstructing known contract terms, checking evidence, and carrying verified records.</p></div>
-              <ChainScene />
+              <Suspense fallback={<div className="chain-scene" aria-hidden="true" />}><ChainScene /></Suspense>
             </div>
             <div className="action-strip">
               <div className="action-icon"><RefreshCw size={18} /></div><div className="action-copy"><strong>Start with what you know</strong><span>Build a constrained parameter draft for a supported contract.</span></div>
