@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { assertNodeSynced, makeRange, normalizeRpcNumbers, parseU64, validateSearchInput, createBridgeServer } from "./server.mjs";
+import { assertNodeSynced, makeRange, normalizeRpcNumbers, parseU64, validateSearchInput, validateSharedContractFile, createBridgeServer } from "./server.mjs";
 import { parse as parseLosslessJson } from "lossless-json";
 
 test("parses canonical u64 values losslessly", () => {
@@ -186,4 +186,45 @@ test("bridge rejects unsynced nodes before State or receipt checks", () => {
   );
   const synced = { synced: true, sync_stage: "tip" };
   assert.equal(assertNodeSynced(synced), synced);
+});
+
+test("validates the official Parano1d shared contract v1 JSON shape", () => {
+  const openingHex = "ab".repeat(699);
+  const file = validateSharedContractFile({
+    format: "parano1d-contract",
+    version: 1,
+    name: "Recovered vault",
+    opening_hex: openingHex,
+    proof: null,
+  });
+  assert.equal(file.format, "parano1d-contract");
+  assert.equal(file.version, 1);
+  assert.equal(file.opening_hex, openingHex);
+  assert.equal(file.proof, null);
+
+  const withCall = validateSharedContractFile({
+    format: "parano1d-contract",
+    version: 1,
+    name: "Recovered vault",
+    opening_hex: openingHex,
+    proof: { kind: "call", receipt_hex: "cd".repeat(64) },
+  });
+  assert.equal(withCall.proof.kind, "call");
+
+  assert.throws(() => validateSharedContractFile({
+    format: "relatch.candidate.v1", version: 1, name: "Wrong format",
+    opening_hex: openingHex, proof: null,
+  }), /Unsupported Parano1d shared contract/);
+  assert.throws(() => validateSharedContractFile({
+    format: "parano1d-contract", version: 1, name: "X".repeat(65),
+    opening_hex: openingHex, proof: null,
+  }), /name is invalid/);
+  assert.throws(() => validateSharedContractFile({
+    format: "parano1d-contract", version: 1, name: "Bad\\nName",
+    opening_hex: openingHex, proof: null,
+  }), /name is invalid/);
+  assert.throws(() => validateSharedContractFile({
+    format: "parano1d-contract", version: 1, name: "No funding here",
+    opening_hex: openingHex, proof: { kind: "funding", receipt_hex: "cd".repeat(64) },
+  }), /contract-call receipts only/);
 });
