@@ -57,6 +57,7 @@ test("loopback bridge exposes the official health, recovery, opening, State and 
   const openingHex = "ab".repeat(699);
   let observedVaultDefinition = null;
   let reorgDetected = false;
+  let paymentReceiptCanonical = true;
   const fakeFetch = async (_url, init) => {
     const request = parseLosslessJson(init.body);
     calls.push(request.method);
@@ -74,7 +75,7 @@ test("loopback bridge exposes the official health, recovery, opening, State and 
       paranoid_getObjectStatus: { slot_index: 7, value: "12345678901234567890", creation_id: "99", empty: false },
       paranoid_walletListObjectStates: { states: [{ root: "state-root", has_balance: true }], next_root: null, height: 900, tip_hash: "tip-hash" },
       paranoid_walletListObjectReceipts: { receipts: [{ txid: "call-tx", canonical: true }], next_cursor: null, height: 900, tip_hash: "tip-hash" },
-      paranoid_verifyReceipt: { merkle_valid: true, canonical: true, confirmed: true, authenticated_summary: { txid: "payment-tx", outputs: [{ slot_index: 1, amount_micronoid: "5000000", owner: targetAddress }] } },
+      paranoid_verifyReceipt: { merkle_valid: true, canonical: paymentReceiptCanonical, confirmed: true, authenticated_summary: { txid: "payment-tx", outputs: [{ slot_index: 1, amount_micronoid: "5000000", owner: targetAddress }] } },
     };
     const result = request.method === "paranoid_getBlockHash"
       ? (String(request.params[0]) === "900" ? (reorgDetected ? "changed-tip-hash" : "tip-hash") : "receipt-block-hash")
@@ -187,6 +188,15 @@ test("loopback bridge exposes the official health, recovery, opening, State and 
     }).then((r) => r.json());
     assert.equal(paymentReceipt.valid, true);
     assert.equal(paymentReceipt.authenticated_summary.outputs[0].owner, targetAddress);
+
+    paymentReceiptCanonical = false;
+    const nonCanonicalPayment = await fetch("http://127.0.0.1:8787/api/verify/payment-receipt", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ receiptHex: "ef".repeat(64) }),
+    }).then((r) => r.json());
+    assert.equal(nonCanonicalPayment.valid, false);
+    assert.equal(nonCanonicalPayment.canonical, false);
+    paymentReceiptCanonical = true;
 
     const sharedFile = {
       format: "parano1d-contract",
