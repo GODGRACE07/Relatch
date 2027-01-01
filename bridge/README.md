@@ -40,3 +40,10 @@ The search limit is 128 candidates and is enforced server-side. A no-match resul
 - Browser input is never allowed to choose arbitrary RPC methods.
 - Heights and micronoid values remain decimal strings and are range-checked as u64.
 - Private keys, seed phrases, wallet funding, contract calls, and wallet mutation methods are not proxied.
+
+## Shared contract files
+
+- `POST /api/carry/inspect` accepts the official `parano1d-contract` v1 JSON structure, validates the opening via the installed node's custom constructor, and checks an optional contract-call receipt against the same opening.
+- `POST /api/carry/import` performs the explicit local import. It calls `walletImportObjectReceipt` for an attached, verified call receipt and `walletWatchObject` to save the opening in the local node's watched contract library.
+- The current build accepts `proof.kind = "call"` only. Funding payment receipts require a different verification path and are not silently accepted.
+- This is local-node import. It is not a cloud wallet or private-key recovery service.
