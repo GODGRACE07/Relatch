@@ -220,7 +220,7 @@ test("validates the official Parano1d shared contract v1 JSON shape", () => {
     opening_hex: openingHex, proof: null,
   }), /name is invalid/);
   assert.throws(() => validateSharedContractFile({
-    format: "parano1d-contract", version: 1, name: "Bad\\nName",
+    format: "parano1d-contract", version: 1, name: "Bad" + String.fromCharCode(10) + "Name",
     opening_hex: openingHex, proof: null,
   }), /name is invalid/);
   assert.throws(() => validateSharedContractFile({
