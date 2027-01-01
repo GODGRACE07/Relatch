@@ -32,3 +32,13 @@ jobs:
         run: npm test
       - name: Production build
         run: npm run build
+
+      - name: Package source archive
+        run: git archive --format=zip --output=Relatch-source.zip HEAD
+      - name: Upload source archive
+        uses: actions/upload-artifact@v7
+        with:
+          name: relatch-source
+          path: Relatch-source.zip
+          if-no-files-found: error
+          retention-days: 7
