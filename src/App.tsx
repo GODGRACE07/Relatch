@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { fetchBridgeHealth, fetchObjectInstances, searchVaultCandidates, type BridgeHealth, type VaultSearchResult } from "./lib/bridge";
+import { fetchBridgeHealth, fetchObjectInstances, searchVaultCandidates, verifyObjectReceipt, verifyOpeningWithNode, type BridgeHealth, type VaultSearchResult, type OpeningVerification } from "./lib/bridge";
 import {
   Activity,
   ArrowDownToLine,
@@ -78,6 +78,13 @@ function App() {
   const [errors, setErrors] = useState<string[]>([]);
   const [notice, setNotice] = useState("");
   const [openingHex, setOpeningHex] = useState("");
+  const [openingVerification, setOpeningVerification] = useState<OpeningVerification | null>(null);
+  const [openingVerificationError, setOpeningVerificationError] = useState("");
+  const [openingVerificationBusy, setOpeningVerificationBusy] = useState(false);
+  const [receiptHex, setReceiptHex] = useState("");
+  const [receiptResult, setReceiptResult] = useState<Awaited<ReturnType<typeof verifyObjectReceipt>> | null>(null);
+  const [receiptError, setReceiptError] = useState("");
+  const [receiptBusy, setReceiptBusy] = useState(false);
   const [hexResult, setHexResult] = useState<"idle" | "valid" | "invalid">("idle");
   const [events, setEvents] = useState<EventItem[]>([]);
   const [copied, setCopied] = useState(false);
@@ -229,6 +236,62 @@ function App() {
     URL.revokeObjectURL(url);
     addEvent({ title: "Candidate draft exported", detail: "JSON record · no private keys or opening bytes", kind: "export" });
     setNotice("Candidate draft exported. This file is not an official wallet import file.");
+  };
+
+  const validateOpeningOnNode = async () => {
+    setOpeningVerification(null);
+    setOpeningVerificationError("");
+    setOpeningVerificationBusy(true);
+    const normalized = openingHex.trim().replace(/^0x/i, "").replace(/\\s+/g, "");
+    if (!/^[0-9a-f]{1398}$/i.test(normalized)) {
+      setOpeningVerificationError("A Parano1d contract opening must be exactly 699 bytes (1,398 hexadecimal characters).");
+      setOpeningVerificationBusy(false);
+      return;
+    }
+    if (!bridgeReady) {
+      setOpeningVerificationError("Connect a synced Parano1d node before validating an opening.");
+      setOpeningVerificationBusy(false);
+      return;
+    }
+    try {
+      const result = await verifyOpeningWithNode(normalized);
+      setOpeningVerification(result);
+      setHexResult("valid");
+      addEvent({ title: "Opening accepted by Parano1d ABI", detail: `${result.address} · ABI ${result.abiVersion ?? "unknown"}`, kind: "check" });
+    } catch (error) {
+      setOpeningVerificationError(error instanceof Error ? error.message : "The Parano1d node rejected the opening.");
+      setHexResult("invalid");
+    } finally {
+      setOpeningVerificationBusy(false);
+    }
+  };
+
+  const verifyReceiptOnNode = async () => {
+    setReceiptResult(null);
+    setReceiptError("");
+    const normalized = receiptHex.trim().replace(/^0x/i, "").replace(/\\s+/g, "");
+    if (!normalized || normalized.length % 2 !== 0 || normalized.length > 2_221_248 || !/^[0-9a-f]+$/i.test(normalized)) {
+      setReceiptError("Paste a complete contract receipt as even-length hexadecimal, up to the documented size limit.");
+      return;
+    }
+    if (!bridgeReady) {
+      setReceiptError("Receipt verification needs a connected, synced Parano1d node.");
+      return;
+    }
+    setReceiptBusy(true);
+    try {
+      const result = await verifyObjectReceipt(normalized);
+      setReceiptResult(result);
+      addEvent({
+        title: result.valid ? "Contract receipt verified" : "Contract receipt rejected",
+        detail: result.valid ? `Height ${String(result.height)} · ${result.txid}` : "Official verifier returned valid=false",
+        kind: "check",
+      });
+    } catch (error) {
+      setReceiptError(error instanceof Error ? error.message : "Receipt verification failed.");
+    } finally {
+      setReceiptBusy(false);
+    }
   };
 
   const validateHex = () => {
