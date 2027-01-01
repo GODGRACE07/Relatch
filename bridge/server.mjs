@@ -8,6 +8,16 @@ const DEFAULT_ORIGINS = ["http://127.0.0.1:5173", "http://localhost:5173"];
 const MAX_JSON_BODY = 64 * 1024;
 const MAX_RECEIPT_HEX = 2_221_248; // 1,110,624 decoded bytes per Parano1d contract API.
 
+export function assertNodeSynced(status) {
+  if (status?.synced !== true) {
+    throw Object.assign(
+      new Error("The Parano1d node is not synced. Current State and canonical receipt checks are disabled until sync_stage reaches tip and synced is true."),
+      { statusCode: 409 },
+    );
+  }
+  return status;
+}
+
 export function normalizeRpcNumbers(value) {
   if (isLosslessNumber(value)) {
     const exact = value.toString();
@@ -166,13 +176,7 @@ export function createBridgeServer({
 
   async function requireSyncedNode() {
     const status = await rpcCall("paranoid_getNodeStatus", []);
-    if (status?.synced !== true) {
-      throw Object.assign(
-        new Error("The Parano1d node is not synced. Current State and canonical receipt checks are disabled until sync_stage reaches tip and synced is true."),
-        { statusCode: 409 },
-      );
-    }
-    return status;
+    return assertNodeSynced(status);
   }
 
   async function handle(request, response) {
