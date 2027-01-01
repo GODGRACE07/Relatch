@@ -343,7 +343,7 @@ function App() {
     setOpeningVerification(null);
     setOpeningVerificationError("");
     setOpeningVerificationBusy(true);
-    const normalized = openingHex.trim().replace(/^0x/i, "").replace(/\\s+/g, "");
+    const normalized = openingHex.trim().replace(/^0x/i, "").replace(/\s+/g, "");
     if (!/^[0-9a-f]{1398}$/i.test(normalized)) {
       setOpeningVerificationError("A Parano1d contract opening must be exactly 699 bytes (1,398 hexadecimal characters).");
       setOpeningVerificationBusy(false);
@@ -370,7 +370,7 @@ function App() {
   const verifyReceiptOnNode = async () => {
     setReceiptResult(null);
     setReceiptError("");
-    const normalized = receiptHex.trim().replace(/^0x/i, "").replace(/\\s+/g, "");
+    const normalized = receiptHex.trim().replace(/^0x/i, "").replace(/\s+/g, "");
     if (!normalized || normalized.length % 2 !== 0 || normalized.length > 2_221_248 || !/^[0-9a-f]+$/i.test(normalized)) {
       setReceiptError("Paste a complete contract receipt as even-length hexadecimal, up to the documented size limit.");
       return;
@@ -426,7 +426,7 @@ function App() {
   const verifyPaymentReceiptOnNode = async () => {
     setPaymentReceiptError("");
     setPaymentReceiptResult(null);
-    const normalized = paymentReceiptHex.trim().replace(/^0x/i, "").replace(/\\s+/g, "");
+    const normalized = paymentReceiptHex.trim().replace(/^0x/i, "").replace(/\s+/g, "");
     if (!normalized || normalized.length % 2 !== 0 || normalized.length > 262144 || !/^[0-9a-f]+$/i.test(normalized)) {
       setPaymentReceiptError("Paste an ordinary payment receipt as even-length hexadecimal, up to 128 KiB decoded.");
       return;
@@ -465,7 +465,7 @@ function App() {
       setSharedError("Verify the opening with the official Parano1d node before exporting a wallet file.");
       return;
     }
-    const normalizedReceipt = receiptHex.trim().replace(/^0x/i, "").replace(/\\s+/g, "").toLowerCase();
+    const normalizedReceipt = receiptHex.trim().replace(/^0x/i, "").replace(/\s+/g, "").toLowerCase();
     const attachReceipt = receiptMatchesVerifiedOpening &&
       /^[0-9a-f]+$/i.test(normalizedReceipt) &&
       normalizedReceipt.length % 2 === 0;
