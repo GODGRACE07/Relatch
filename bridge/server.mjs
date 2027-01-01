@@ -316,6 +316,7 @@ export function createBridgeServer({
             tipHash: chain.best_hash ?? null,
             synced: status.synced === true,
             syncStage: status.sync_stage ?? "unknown",
+            testnet: status.testnet === true,
           },
           checkedAt: new Date().toISOString(),
         }, origin);
