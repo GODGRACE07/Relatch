@@ -37,9 +37,7 @@ Requirements: Node.js 20 or newer.
 
 ```bash
 npm install
-npm run bridge
-# In another terminal:
-npm run dev
+npm run start
 ```
 
 Run checks:
