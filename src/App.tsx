@@ -365,10 +365,35 @@ function App() {
     }
   };
 
+  const inspectOpeningInstances = async () => {
+    const opening = openingHex.trim().replace(/^0x/i, "");
+    if (!/^(?:[0-9a-f]{2}){699}$/i.test(opening)) {
+      setInstanceError("Enter a complete 699-byte opening before querying live State.");
+      return;
+    }
+    if (!bridgeSynced) {
+      setInstanceError("Current State queries are disabled until the local node reports synced.");
+      return;
+    }
+    setBridgeBusy(true);
+    setInstanceError("");
+    setInstanceResult(null);
+    try {
+      const result = await fetchObjectInstances(opening, 0, 64);
+      setInstanceResult(result);
+      addEvent({ title: "Live contract instances queried", detail: `State height ${String(result.height)} · ${result.slots.length} slots returned`, kind: "check" });
+    } catch (error) {
+      setInstanceError(error instanceof Error ? error.message : "Instance query failed.");
+    } finally {
+      setBridgeBusy(false);
+      void refreshNode();
+    }
+  };
+
   const loadMoreInstances = async () => {
-    const match = searchResult?.matches[0];
+    const opening = searchResult?.matches[0]?.opening_hex ?? openingHex.trim().replace(/^0x/i, "");
     const current = instanceResult;
-    if (!match || !current || current.next_slot === null) return;
+    if (!opening || !current || current.next_slot === null) return;
     if (!bridgeSynced) {
       setInstanceError("Current State queries are disabled until the local node reports synced.");
       return;
@@ -376,7 +401,7 @@ function App() {
     setBridgeBusy(true);
     setInstanceError("");
     try {
-      const next = await fetchObjectInstances(match.opening_hex, current.next_slot, 64);
+      const next = await fetchObjectInstances(opening, current.next_slot, 64);
       const sameSnapshot = String(next.height) === String(current.height) && next.tip_hash === current.tip_hash;
       if (!sameSnapshot) {
         setInstanceResult(next);
@@ -806,7 +831,7 @@ function App() {
               </div>
               <div className="form-footer"><span><Shield size={14} /> No secrets · maximum 128 candidates</span><button className="btn-primary" onClick={searchRefundablePaymentOnNode} disabled={paymentSearchBusy || !bridgeConnected}>{paymentSearchBusy ? "Searching…" : "Search refundable payment"} <ArrowRight size={15} /></button></div>
               {paymentSearchError && <div className="error-box"><div><CircleAlert size={14} />{paymentSearchError}</div></div>}
-              {paymentSearchResult && <div className="instance-results"><div className="instance-header"><strong>{paymentSearchResult.matches.length ? "Address match found" : "No match inside bounds"}</strong><span>{paymentSearchResult.checkedCandidates} candidates</span></div><p className="result-note">{paymentSearchResult.note}</p>{paymentSearchResult.matches.map((match, index) => <div className="match-row" key={match.address + index}><div><span>REFUNDABLE PAYMENT OPENING</span><strong>{match.address}</strong><code>Expiry {match.expiry_height} · Max fee {match.max_fee_micronoid} μNOID</code></div><button className="btn-secondary" onClick={() => { setOpeningHex(match.opening_hex); go("proof"); }}>Inspect proof <ArrowRight size={14} /></button></div>)}</div>}
+              {paymentSearchResult && <div className="instance-results"><div className="instance-header"><strong>{paymentSearchResult.matches.length ? "Address match found" : "No match inside bounds"}</strong><span>{paymentSearchResult.checkedCandidates} candidates</span></div><p className="result-note">{paymentSearchResult.note}</p>{paymentSearchResult.matches.map((match, index) => <div className="match-row" key={match.address + index}><div><span>REFUNDABLE PAYMENT OPENING</span><strong>{match.address}</strong><code>Expiry {match.expiry_height} · Max fee {match.max_fee_micronoid} μNOID</code></div><button className="btn-secondary" onClick={() => { setOpeningHex(match.opening_hex); setInstanceResult(null); setInstanceError(""); go("proof"); }}>Inspect proof <ArrowRight size={14} /></button></div>)}</div>}
             </div>
             {searchResult && <div className="panel candidate-panel">
               <div className="candidate-top"><div><span className="section-kicker">OFFICIAL CONSTRUCTOR SEARCH</span><h3>{searchResult.matches.length ? "Address match found" : "No match inside these bounds"}</h3></div><span className={searchResult.matches.length ? "match-badge" : "draft-badge"}><span /> {searchResult.matches.length ? "MATCH · CHECK STATE" : "BOUNDED SEARCH"}</span></div>
@@ -829,7 +854,7 @@ function App() {
               <div className="candidate-bottom"><p>{candidate.notice}</p><button className="btn-secondary" onClick={exportCandidate}><ArrowDownToLine size={14} /> Export draft</button></div>
             </div>}
             {notice && <div className="inline-notice"><CircleAlert size={15} />{notice}</div>}
-            <TemplateRecoveryPanel connected={bridgeConnected} onFound={(hex) => { setOpeningHex(hex); setHexResult("idle"); setOpeningVerification(null); setOpeningVerificationError(""); setPage("proof"); }} />
+            <TemplateRecoveryPanel connected={bridgeConnected} onFound={(hex) => { setOpeningHex(hex); setHexResult("idle"); setOpeningVerification(null); setOpeningVerificationError(""); setInstanceResult(null); setInstanceError(""); setPage("proof"); }} />
           </section>
         )}
 
@@ -843,10 +868,17 @@ function App() {
               <div className="form-footer"><span>Local wallet records only · no secrets</span><button className="btn-primary" onClick={restoreFromLocalWallet} disabled={restoreBusy || !bridgeConnected}>{restoreBusy ? "Restoring…" : "Restore opening"} <ArrowRight size={15} /></button></div>
               {restoreError && <div className={restoreError.startsWith("Opening restored") ? "validation-result valid" : "error-box"}>{restoreError}</div>}
             </div>
+            <div className="panel receipt-verify-panel">
+              <div className="panel-head"><div><span className="section-kicker">LIVE CONTRACT STATE</span><h3>Find funded instances</h3></div><span className="mini-tag">SYNCED NODE</span></div>
+              <p className="result-note">Query the current canonical State for this exact opening. Each funded instance is a separate slot. A valid opening alone does not mean funds exist.</p>
+              <div className="form-footer"><span>{openingHex.trim().length === 1398 ? "699-byte opening supplied" : "Verify or paste a complete opening below"}</span><button className="btn-primary" onClick={inspectOpeningInstances} disabled={bridgeBusy || !bridgeSynced || !/^(?:[0-9a-f]{2}){699}$/i.test(openingHex.trim().replace(/^0x/i, ""))}>{bridgeBusy ? "Querying…" : "Query live instances"} <ArrowRight size={14} /></button></div>
+              {instanceError && <div className="error-box"><div><CircleAlert size={14} />{instanceError}</div></div>}
+              {instanceResult && <div className="instance-results"><div className="instance-header"><strong>Live State snapshot</strong><span>Height {String(instanceResult.height)}</span></div>{instanceResult.slots.length === 0 ? <p className="result-note">No instances returned for this opening at the observed tip.</p> : instanceResult.slots.map((slot) => <div className="instance-row" key={slot.slot_index}><span>Slot {slot.slot_index}</span><strong>{slot.empty ? "Empty" : `${String(slot.value)} μNOID`}</strong><code>Creation ID: {String(slot.creation_id)}</code><small>Owner: {slot.owner}</small></div>)}<small>Tip hash: {instanceResult.tip_hash}</small>{instanceResult.next_slot !== null && <button className="btn-secondary load-more" onClick={loadMoreInstances} disabled={bridgeBusy || !bridgeSynced}>{bridgeBusy ? "Loading…" : `Load next State page from slot ${instanceResult.next_slot}`}</button>}</div>}
+            </div>
             <div className="proof-grid">
               <div className="panel proof-input-panel">
                 <div className="panel-head"><div><span className="section-kicker">LOCAL FORMAT CHECK</span><h3>Inspect opening bytes</h3></div><span className="mini-tag">SYNTAX ONLY</span></div>
-                <label className="field-block"><span>Public opening hex</span><textarea value={openingHex} onChange={(e) => { setOpeningHex(e.target.value); setHexResult("idle"); setOpeningVerification(null); setOpeningVerificationError(""); }} placeholder="Paste hexadecimal opening bytes..." spellCheck={false} rows={7} /></label>
+                <label className="field-block"><span>Public opening hex</span><textarea value={openingHex} onChange={(e) => { setOpeningHex(e.target.value); setHexResult("idle"); setOpeningVerification(null); setOpeningVerificationError(""); setInstanceResult(null); setInstanceError(""); }} placeholder="Paste hexadecimal opening bytes..." spellCheck={false} rows={7} /></label>
                 <div className="form-footer"><span>No private keys accepted</span><div className="form-actions"><button className="btn-secondary" onClick={validateHex}>Check syntax</button><button className="btn-primary" onClick={validateOpeningOnNode} disabled={openingVerificationBusy || !bridgeConnected}>{openingVerificationBusy ? "Verifying…" : "Verify with node"} <ArrowRight size={15} /></button></div></div>
                 {hexResult !== "idle" && <div className={`validation-result ${hexResult}`}>{hexResult === "valid" ? <Check size={16} /> : <CircleAlert size={16} />}{hexResult === "valid" ? "Hex syntax is valid. Use node verification for ABI validation." : "Opening hex is not valid."}</div>}
                 {openingVerificationError && <div className="error-box"><div><CircleAlert size={14} />{openingVerificationError}</div></div>}
