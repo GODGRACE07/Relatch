@@ -14,6 +14,8 @@ Use the official Parano1d v2.1-compatible node and documented RPC methods. Relev
 - `paranoid_exportObjectReceipt`
 - `paranoid_verifyObjectReceipt`
 - `paranoid_walletListObjectReceipts`
+- `paranoid_walletWatchObject`
+- `paranoid_walletImportObjectReceipt`
 
 Confirm method names, argument shapes, protocol version, and response fields against the installed node's official API before enabling production calls.
 
@@ -30,3 +32,21 @@ The first supported template is `timelocked_vault`. Its public opening parameter
 - A receipt is evidence of a recorded network action, not proof of external work.
 - An unsynchronized node cannot provide authoritative current-state results.
 - Never claim wallet compatibility until the exported file has been imported successfully by the official wallet.
+
+## Shared contract file
+
+The current GUI wallet source defines the v1 JSON shape as:
+
+```json
+{
+  "format": "parano1d-contract",
+  "version": 1,
+  "name": "Example contract",
+  "opening_hex": "<699-byte opening as hex>",
+  "proof": null
+}
+```
+
+The optional proof object is `{"kind":"call","receipt_hex":"..."}` for a contract-call receipt. Relatch validates the opening using the official custom constructor before importing it with `walletWatchObject`. For an attached call proof, Relatch checks that the receipt's original or successor opening equals the file opening, then asks the node to retain it with `walletImportObjectReceipt`. This build does not yet attach or import `kind: "funding"` proofs.
+
+The exported file uses the official v1 field structure, but the release must still be tested by opening it in the official GUI wallet before declaring the complete F7 round-trip compatible.
