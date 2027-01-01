@@ -1,0 +1,87 @@
+export interface BridgeHealth {
+  connected: boolean;
+  node: {
+    abiVersion: number | null;
+    runtimeAvailable: boolean;
+    protocolTipHeight: string;
+    chainHeight: string;
+    tipHash: string | null;
+  } | null;
+  checkedAt?: string;
+  message?: string;
+}
+
+export interface VaultSearchRequest {
+  owner: string;
+  targetAddress: string;
+  unlockHeight: { from: string; to: string; step: string };
+  maxFee: { from: string; to: string; step: string };
+  limit?: number;
+}
+
+export interface VaultSearchResult {
+  status: "match_found" | "no_match_within_bounds";
+  checkedCandidates: number;
+  matches: Array<{
+    address: string;
+    opening_hex: string;
+    unlock_height: string;
+    max_fee_micronoid: string;
+    abi_version: number | null;
+  }>;
+  note: string;
+}
+
+async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 15_000);
+  try {
+    const response = await fetch(path, {
+      ...init,
+      headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
+      signal: controller.signal,
+      cache: "no-store",
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload?.error || `Relatch bridge returned HTTP ${response.status}.`);
+    return payload as T;
+  } finally {
+    window.clearTimeout(timeout);
+  }
+}
+
+export function fetchBridgeHealth(): Promise<BridgeHealth> {
+  return requestJson<BridgeHealth>("/api/health");
+}
+
+export function searchVaultCandidates(input: VaultSearchRequest): Promise<VaultSearchResult> {
+  return requestJson<VaultSearchResult>("/api/recover/vault", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function fetchObjectInstances(openingHex: string, fromSlot = 0, limit = 64): Promise<{
+  address: string;
+  height: number | string;
+  tip_hash: string;
+  slots: Array<{ slot_index: number; value: number | string; creation_id: number | string; owner: string; empty: boolean }>;
+  next_slot: number | null;
+}> {
+  return requestJson("/api/instances", {
+    method: "POST",
+    body: JSON.stringify({ openingHex, fromSlot, limit }),
+  });
+}
+
+export function verifyObjectReceipt(receiptHex: string): Promise<{
+  valid: boolean;
+  height?: number | string;
+  txid?: string;
+  canonical?: boolean;
+}> {
+  return requestJson("/api/verify/receipt", {
+    method: "POST",
+    body: JSON.stringify({ receiptHex }),
+  });
+}
