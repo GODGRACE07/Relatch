@@ -198,7 +198,18 @@ async function main() {
         : kind === "refundable_payment" ? "expiry_height"
           : kind === "recurring_payment" ? "recover_at"
             : kind === "tranche_vesting" ? "mature_at" : "recover_at";
-      const directDefinition = { ...definition, [numericField]: new LosslessNumber(String(definition[numericField])) };
+      const numericFieldsByKind = {
+        timelocked_vault: ["unlock_height", "max_fee_micronoid"],
+        refundable_payment: ["expiry_height", "max_fee_micronoid"],
+        allowance_wallet: ["recover_at", "max_fee_micronoid", "max_payout_micronoid", "min_retained_micronoid"],
+        period_budget_wallet: ["recover_at", "max_fee_micronoid", "max_payout_micronoid", "min_retained_micronoid", "start_height", "period_blocks", "budget_micronoid"],
+        recurring_payment: ["first_due_height", "period_blocks", "payment_micronoid", "recover_at", "max_fee_micronoid"],
+        tranche_vesting: ["first_unlock_height", "period_blocks", "tranche_micronoid", "mature_at", "max_fee_micronoid"],
+      };
+      const numericFields = numericFieldsByKind[kind];
+      const directDefinition = Object.fromEntries(Object.entries(definition).map(([key, value]) =>
+        [key, numericFields.includes(key) ? new LosslessNumber(String(value)) : value]
+      ));
       const direct = await rpcCall(rpcUrl, "paranoid_createObject", [directDefinition]);
       if (typeof direct?.address !== "string" || typeof direct?.opening_hex !== "string" || direct.opening_hex.length !== 1398 || String(direct.abi_version) !== "3") {
         throw new Error(`Official ${kind} constructor did not return a valid ABI 3 opening.`);
