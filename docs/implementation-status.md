@@ -44,3 +44,12 @@ It never broadcasts, funds, calls, or mutates a wallet. It does not claim that a
 ## API expansion (2027-01-01)
 
 The local bridge now also exposes bounded `refundable_payment` constructor search alongside the original `timelocked_vault` search. It also exposes read-only routes for `walletGetObjectOpening`, `getObjectStatus`, `walletListObjectStates`, `walletListObjectReceipts` and ordinary payment `verifyReceipt`. All State and receipt routes require `synced=true`; receipt verification preserves the protocol's distinct ordinary-payment and contract-call formats. The health response now exposes installed protocol activation metadata and class limits. These additions are API-level capabilities; the current UI still needs dedicated restore, per-slot, local journal and ordinary-payment receipt screens before they should be considered end-user workflows.
+
+
+## Latest GitHub verification
+
+- Workflow: [Relatch CI run #125](https://github.com/GODGRACE07/Relatch/actions/runs/53179442942)
+- Commit: `a7fb3d9e605bb2096a0b144d5121882adf65285d`
+- Linux: production dependency audit, TypeScript, 7 app tests, 9 bridge tests, production build, source archive packaging and upload all passed.
+- Windows: PowerShell 5.1 helper parsing passed.
+- Source artifact SHA-256: `760eefc1f071e12f0f6075ae4ac11ca314c600dda4e9dd2e807c8ec73b2fed56`.
