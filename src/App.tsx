@@ -3,7 +3,7 @@ import type { ChangeEvent, ReactNode } from "react";
 import ChainScene from "./components/ChainScene";
 import { fetchBridgeHealth, fetchObjectInstances, searchVaultCandidates, verifyObjectReceipt, verifyOpeningWithNode, type BridgeHealth, type VaultSearchResult, type OpeningVerification,
   type Parano1dSharedContractFile, type SharedContractPreview, type SharedContractImportResult,
-  inspectSharedContractFile, importSharedContractFile } from "./lib/bridge";
+  inspectSharedContractFile, importSharedContractFile, restoreOpening, verifyPaymentReceipt } from "./lib/bridge";
 import {
   Activity,
   ArrowDownToLine,
@@ -130,6 +130,13 @@ function App() {
   const [receiptResult, setReceiptResult] = useState<Awaited<ReturnType<typeof verifyObjectReceipt>> | null>(null);
   const [receiptError, setReceiptError] = useState("");
   const [receiptBusy, setReceiptBusy] = useState(false);
+  const [restoreAddress, setRestoreAddress] = useState("");
+  const [restoreError, setRestoreError] = useState("");
+  const [restoreBusy, setRestoreBusy] = useState(false);
+  const [paymentReceiptHex, setPaymentReceiptHex] = useState("");
+  const [paymentReceiptResult, setPaymentReceiptResult] = useState<Awaited<ReturnType<typeof verifyPaymentReceipt>> | null>(null);
+  const [paymentReceiptError, setPaymentReceiptError] = useState("");
+  const [paymentReceiptBusy, setPaymentReceiptBusy] = useState(false);
   const [hexResult, setHexResult] = useState<"idle" | "valid" | "invalid">("idle");
   const [events, setEvents] = useState<EventItem[]>([]);
   const [copied, setCopied] = useState(false);
@@ -385,6 +392,62 @@ function App() {
       setReceiptError(error instanceof Error ? error.message : "Receipt verification failed.");
     } finally {
       setReceiptBusy(false);
+    }
+  };
+
+  const restoreFromLocalWallet = async () => {
+    setRestoreError("");
+    setOpeningVerification(null);
+    const address = restoreAddress.trim();
+    if (!/^o1[0-9a-z]{20,100}$/.test(address)) {
+      setRestoreError("Enter a public Parano1d contract address.");
+      return;
+    }
+    if (!bridgeConnected) {
+      setRestoreError("Connect the local node before restoring its retained opening.");
+      return;
+    }
+    setRestoreBusy(true);
+    try {
+      const restored = await restoreOpening(address);
+      setOpeningHex(restored.openingHex);
+      const verified = await verifyOpeningWithNode(restored.openingHex);
+      setOpeningVerification(verified);
+      setHexResult("valid");
+      addEvent({ title: "Opening restored from local wallet", detail: `${restored.address} · ABI ${verified.abiVersion ?? "unknown"}`, kind: "check" });
+      setRestoreError("Opening restored from this node's local wallet records and revalidated with the official constructor. This does not discover arbitrary chain preimages.");
+    } catch (error) {
+      setRestoreError(error instanceof Error ? error.message : "The local wallet could not restore this opening.");
+    } finally {
+      setRestoreBusy(false);
+    }
+  };
+
+  const verifyPaymentReceiptOnNode = async () => {
+    setPaymentReceiptError("");
+    setPaymentReceiptResult(null);
+    const normalized = paymentReceiptHex.trim().replace(/^0x/i, "").replace(/\\s+/g, "");
+    if (!normalized || normalized.length % 2 !== 0 || normalized.length > 262144 || !/^[0-9a-f]+$/i.test(normalized)) {
+      setPaymentReceiptError("Paste an ordinary payment receipt as even-length hexadecimal, up to 128 KiB decoded.");
+      return;
+    }
+    if (!bridgeSynced) {
+      setPaymentReceiptError("Ordinary payment receipt verification requires a connected, synced node.");
+      return;
+    }
+    setPaymentReceiptBusy(true);
+    try {
+      const result = await verifyPaymentReceipt(normalized);
+      setPaymentReceiptResult(result);
+      addEvent({
+        title: result.valid ? "Payment receipt verified" : "Payment receipt not confirmed",
+        detail: result.valid ? `Canonical payment · ${String(result.authenticated_summary?.txid ?? "")}` : "Receipt did not pass all canonicality and confirmation checks",
+        kind: "check",
+      });
+    } catch (error) {
+      setPaymentReceiptError(error instanceof Error ? error.message : "Payment receipt verification failed.");
+    } finally {
+      setPaymentReceiptBusy(false);
     }
   };
 
@@ -667,6 +730,13 @@ function App() {
         {page === "proof" && (
           <section className="page-content">
             <PageIntro kicker="VERIFICATION WORKSPACE" title={<>Evidence before<br /><em>confidence.</em></>} desc="A valid byte string, a matching commitment, a funded contract instance, and a verified receipt are different things." />
+            <div className="panel receipt-verify-panel">
+              <div className="panel-head"><div><span className="section-kicker">LOCAL WALLET RESTORE</span><h3>Restore retained contract terms</h3></div><span className="mini-tag">READ ONLY</span></div>
+              <p className="result-note">Restore an opening previously retained by this local Parano1d wallet. A contract address alone cannot reveal an arbitrary unknown opening.</p>
+              <label className="field-block"><span>Public contract address</span><input value={restoreAddress} onChange={(e) => { setRestoreAddress(e.target.value); setRestoreError(""); }} placeholder="o1…" spellCheck={false} /></label>
+              <div className="form-footer"><span>Local wallet records only · no secrets</span><button className="btn-primary" onClick={restoreFromLocalWallet} disabled={restoreBusy || !bridgeConnected}>{restoreBusy ? "Restoring…" : "Restore opening"} <ArrowRight size={15} /></button></div>
+              {restoreError && <div className={restoreError.startsWith("Opening restored") ? "validation-result valid" : "error-box"}>{restoreError}</div>}
+            </div>
             <div className="proof-grid">
               <div className="panel proof-input-panel">
                 <div className="panel-head"><div><span className="section-kicker">LOCAL FORMAT CHECK</span><h3>Inspect opening bytes</h3></div><span className="mini-tag">SYNTAX ONLY</span></div>
@@ -692,6 +762,14 @@ function App() {
               <div className="form-footer"><span>Contract receipts only · not ordinary payment receipts</span><button className="btn-primary" onClick={verifyReceiptOnNode} disabled={receiptBusy || !bridgeSynced}>{receiptBusy ? "Verifying…" : "Verify receipt"} <ArrowRight size={15} /></button></div>
               {receiptError && <div className="error-box"><div><CircleAlert size={14} />{receiptError}</div></div>}
               {receiptResult && <div className={`validation-result ${receiptResult.valid ? "valid" : "invalid"}`}>{receiptResult.valid ? <Check size={16} /> : <CircleAlert size={16} />}<span>{receiptResult.valid ? "The node accepted this contract receipt." : "The node did not validate this contract receipt."}{receiptResult.valid && receiptResult.txid ? <><br />Transaction: <code>{receiptResult.txid}</code><br />Height: {String(receiptResult.height)} · Authority: {receiptResult.authority} · Terminal: {String(receiptResult.terminal)}</> : null}</span></div>}
+            </div>
+            <div className="panel receipt-verify-panel">
+              <div className="panel-head"><div><span className="section-kicker">ORDINARY PAYMENT RECEIPT</span><h3>Verify a funding payment</h3></div><span className="mini-tag">READ ONLY</span></div>
+              <p className="result-note">This is separate from contract-call receipts. Relatch requires a valid Merkle proof, canonical chain inclusion and confirmation. Match the authenticated output owner and amount to the expected contract deposit yourself.</p>
+              <label className="field-block"><span>Ordinary payment receipt hex</span><textarea value={paymentReceiptHex} onChange={(e) => { setPaymentReceiptHex(e.target.value); setPaymentReceiptResult(null); setPaymentReceiptError(""); }} placeholder="Paste ordinary payment receipt hexadecimal…" spellCheck={false} rows={4} /></label>
+              <div className="form-footer"><span>Ordinary payments only · 128 KiB decoded cap</span><button className="btn-primary" onClick={verifyPaymentReceiptOnNode} disabled={paymentReceiptBusy || !bridgeSynced}>{paymentReceiptBusy ? "Verifying…" : "Verify payment receipt"} <ArrowRight size={15} /></button></div>
+              {paymentReceiptError && <div className="error-box"><div><CircleAlert size={14} />{paymentReceiptError}</div></div>}
+              {paymentReceiptResult && <div className={paymentReceiptResult.valid ? "validation-result valid" : "validation-result invalid"}>{paymentReceiptResult.valid ? <Check size={16} /> : <CircleAlert size={16} />}<span>{paymentReceiptResult.note}{paymentReceiptResult.authenticated_summary && <><br />Transaction: <code>{String(paymentReceiptResult.authenticated_summary.txid ?? "")}</code>{Array.isArray(paymentReceiptResult.authenticated_summary.outputs) && paymentReceiptResult.authenticated_summary.outputs.map((output: any, index: number) => <span key={index}><br />Output {String(output.slot_index)} · {String(output.amount_micronoid)} μNOID · {String(output.owner)}</span>)}</>}</span></div>}
             </div>
           </section>
         )}
