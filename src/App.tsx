@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { ChangeEvent, ReactNode } from "react";
 import ChainScene from "./components/ChainScene";
 import TemplateRecoveryPanel from "./components/TemplateRecoveryPanel";
+import NodeRecordsPanel from "./components/NodeRecordsPanel";
 import { fetchBridgeHealth, fetchObjectInstances, searchVaultCandidates, verifyObjectReceipt, verifyOpeningWithNode, type BridgeHealth, type VaultSearchResult, type OpeningVerification,
   type Parano1dSharedContractFile, type SharedContractPreview, type SharedContractImportResult,
   inspectSharedContractFile, importSharedContractFile, restoreOpening, verifyPaymentReceipt, searchRefundablePaymentCandidates } from "./lib/bridge";
@@ -934,6 +935,7 @@ function App() {
               {events.length === 0 ? <EmptyState icon={Activity} title="No activity yet" text="Prepare a candidate draft or run a local syntax check to create the first session event." action={() => go("recover")} actionLabel="Start recovery" /> :
                 <div className="event-list">{events.map((event, index) => <div className="event-row" key={`${event.time}-${index}`}><div className={`event-icon ${event.kind}`}>{event.kind === "draft" ? <RefreshCw size={16} /> : event.kind === "export" ? <ArrowDownToLine size={16} /> : <FileCheck2 size={16} />}</div><div className="event-copy"><strong>{event.title}</strong><span>{event.detail}</span></div><time>{dateLabel(event.time)}</time></div>)}</div>}
             </div>
+            <NodeRecordsPanel synced={bridgeSynced} initialOpeningHex={openingHex} />
           </section>
         )}
 
