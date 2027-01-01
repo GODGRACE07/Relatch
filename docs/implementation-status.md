@@ -7,7 +7,7 @@ This status table distinguishes source implementation, automated test coverage, 
 | Responsive React workspace | Implemented in source | GitHub Actions dependency audit, TypeScript, tests, production build and Windows PowerShell 5.1 script parsing pass; live app visual QA remains |
 | Local timelocked-vault parameter draft | Implemented | 7 application unit tests pass |
 | Canonical public-input fingerprint | Implemented | Deterministic SHA-256 over public input; explicitly not a contract commitment |
-| Bounded candidate reconstruction | Implemented for `timelocked_vault` and `refundable_payment` | The timelocked-vault path passed on the user's synced MAINNET node. Refundable-payment recovery now has bounded API/UI and lossless-u64 test coverage; a live-node fixture is still pending |
+| Bounded candidate reconstruction | Implemented for all six official ABI 3 templates | The original timelocked-vault path passed on the user's synced MAINNET node. All six template constructor routes now have bounded API/UI support and mocked constructor/lossless-u64 coverage; live-node fixtures for the five newly added workflows remain pending |
 | Official opening ABI validation | Implemented; live-node path passed | The local node accepted the exact 699-byte opening and returned the same canonical address; malformed-opening live vectors remain useful additional coverage |
 | Live funded-instance discovery | Implemented; live State path passed, funded fixture pending | The synced MAINNET node queried the test opening at height 447989 and returned zero slots, as expected for the deliberately unfunded test definition; actual funded-deposit enumeration remains unverified |
 | Contract receipt verification | Implemented in source | Uses `paranoid_verifyObjectReceipt`; contract-call receipt fixture coverage remains required |
@@ -43,13 +43,7 @@ It never broadcasts, funds, calls, or mutates a wallet. It does not claim that a
 
 ## API expansion (2027-01-01)
 
-The local bridge now also exposes bounded `refundable_payment` constructor search alongside the original `timelocked_vault` search. It also exposes read-only routes for `walletGetObjectOpening`, `getObjectStatus`, `walletListObjectStates`, `walletListObjectReceipts` and ordinary payment `verifyReceipt`. All State and receipt routes require `synced=true`; receipt verification preserves the protocol's distinct ordinary-payment and contract-call formats. The health response now exposes installed protocol activation metadata and class limits. These additions are API-level capabilities; the current UI still needs dedicated restore, per-slot, local journal and ordinary-payment receipt screens before they should be considered end-user workflows.
+The local bridge now also exposes bounded constructor search for all six official ABI 3 templates alongside the original dedicated vault and refundable-payment routes. It also exposes read-only routes for `walletGetObjectOpening`, `getObjectStatus`, `walletListObjectStates`, `walletListObjectReceipts` and ordinary payment `verifyReceipt`. All State and receipt routes require `synced=true`; receipt verification preserves the protocol's distinct ordinary-payment and contract-call formats. The health response now exposes installed protocol activation metadata and class limits. These additions are API-level capabilities; the UI now exposes the generic six-template recovery panel and local State/activity journals. Per-slot status remains API-only.
 
 
-## Latest GitHub verification
-
-- Workflow: [Relatch CI run #125](https://github.com/GODGRACE07/Relatch/actions/runs/53179442942)
-- Commit: `a7fb3d9e605bb2096a0b144d5121882adf65285d`
-- Linux: production dependency audit, TypeScript, 7 app tests, 9 bridge tests, production build, source archive packaging and upload all passed.
-- Windows: PowerShell 5.1 helper parsing passed.
-- Source artifact SHA-256: `760eefc1f071e12f0f6075ae4ac11ca314c600dda4e9dd2e807c8ec73b2fed56`.
+## Latest GitHub verification\n\nThe six-template API and mocked constructor tests passed in CI runs #127 and #128. The newer UI, Activity journal and documentation changes are running through CI; do not treat them as passed until the corresponding latest run completes successfully.\n
