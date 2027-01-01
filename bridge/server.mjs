@@ -11,7 +11,7 @@ const MAX_RECEIPT_HEX = 2_221_248; // 1,110,624 decoded bytes per Parano1d contr
 export function assertNodeSynced(status) {
   if (status?.synced !== true) {
     throw Object.assign(
-      new Error("The Parano1d node is not synced. Current State and canonical receipt checks are disabled until sync_stage reaches tip and synced is true."),
+      new Error("The Parano1d node has not reported synced=true. Current State and canonical receipt checks are disabled until it has a current canonical chain view."),
       { statusCode: 409 },
     );
   }
@@ -437,11 +437,7 @@ export function createBridgeServer({
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const rpcUrl = process.env.PARANO1D_RPC_URL ?? DEFAULT_RPC_URL;
-  const allowedOrigins = [
-    ...DEFAULT_ORIGINS,
-    ...(process.env.RELATCH_ALLOWED_ORIGIN ? [process.env.RELATCH_ALLOWED_ORIGIN] : []),
-  ];
-  const server = createBridgeServer({ rpcUrl, allowedOrigins });
+  const server = createBridgeServer({ rpcUrl });
   server.listen(8787, "127.0.0.1", () => {
     process.stdout.write("Relatch bridge listening on 127.0.0.1:8787 (loopback only).\n");
   });
