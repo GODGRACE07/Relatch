@@ -64,7 +64,9 @@ test("loopback bridge exposes the official health, recovery, opening, State and 
       paranoid_getNodeStatus: { synced: true, sync_stage: "tip" },
       paranoid_createObject: { address: targetAddress, opening_hex: openingHex, abi_version: 3, code_id: "code" },
       paranoid_getObjectInstances: { address: targetAddress, height: 900, tip_hash: "tip-hash", slots: [], next_slot: null },
-      paranoid_verifyObjectReceipt: { valid: true, height: 100, txid: "receipt-tx", terminal: false, authority: targetAddress },
+      paranoid_verifyObjectReceipt: { valid: true, height: 100, txid: "receipt-tx", terminal: false, authority: targetAddress, original: { opening_hex: openingHex, address: targetAddress }, successor: null },
+      paranoid_walletWatchObject: { address: targetAddress, opening_hex: openingHex, abi_version: 3 },
+      paranoid_walletImportObjectReceipt: { valid: true },
     };
     return new Response(JSON.stringify({ jsonrpc: "2.0", id: request.id, result: results[request.method] }), {
       status: 200,
@@ -125,6 +127,48 @@ test("loopback bridge exposes the official health, recovery, opening, State and 
     assert.ok(calls.includes("paranoid_getNodeStatus"));
     assert.ok(calls.includes("paranoid_createObject"));
     assert.ok(calls.includes("paranoid_getObjectInstances"));
+    const sharedFile = {
+      format: "parano1d-contract",
+      version: 1,
+      name: "Recovered vault",
+      opening_hex: openingHex,
+      proof: null,
+    };
+    const preview = await fetch("http://127.0.0.1:8787/api/carry/inspect", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(sharedFile),
+    }).then((r) => r.json());
+    assert.equal(preview.valid, true);
+    assert.equal(preview.address, targetAddress);
+    assert.equal(preview.hasCallReceipt, false);
+
+    const imported = await fetch("http://127.0.0.1:8787/api/carry/import", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(sharedFile),
+    }).then((r) => r.json());
+    assert.equal(imported.imported, true);
+    assert.equal(imported.address, targetAddress);
+    assert.equal(imported.receiptImported, false);
+
+    const sharedWithCall = { ...sharedFile, proof: { kind: "call", receipt_hex: "cd".repeat(64) } };
+    const previewWithCall = await fetch("http://127.0.0.1:8787/api/carry/inspect", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(sharedWithCall),
+    }).then((r) => r.json());
+    assert.equal(previewWithCall.valid, true);
+    assert.equal(previewWithCall.hasCallReceipt, true);
+
+    const importedWithCall = await fetch("http://127.0.0.1:8787/api/carry/import", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(sharedWithCall),
+    }).then((r) => r.json());
+    assert.equal(importedWithCall.imported, true);
+    assert.equal(importedWithCall.receiptImported, true);
+
     assert.ok(calls.includes("paranoid_verifyObjectReceipt"));
   } finally {
     await new Promise((resolve) => server.close(resolve));
