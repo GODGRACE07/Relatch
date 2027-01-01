@@ -40,11 +40,13 @@ export interface VaultSearchResult {
   note: string;
 }
 
+const BRIDGE_BASE = (import.meta.env.VITE_RELATCH_BRIDGE_URL ?? "").replace(/\/+$/, "");
+
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 15_000);
   try {
-    const response = await fetch(path, {
+    const response = await fetch(`${BRIDGE_BASE}${path}`, {
       ...init,
       headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
       signal: controller.signal,
