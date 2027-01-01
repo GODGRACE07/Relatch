@@ -184,6 +184,41 @@ async function main() {
     report.checks.push({ name: "Relatch bounded reconstruction through official RPC", status: "passed" });
     console.log("PASS  Relatch bounded reconstruction · exact target address and opening matched");
 
+    const templateBase = {
+      timelocked_vault: { kind: "timelocked_vault", owner, unlock_height: unlockHeight.toString(), max_fee_micronoid: maxFee.toString() },
+      refundable_payment: { kind: "refundable_payment", payer: owner, payee: owner, expiry_height: unlockHeight.toString(), max_fee_micronoid: maxFee.toString() },
+      allowance_wallet: { kind: "allowance_wallet", spending_key: owner, recovery_key: owner, payout_recipient: null, recover_at: unlockHeight.toString(), max_fee_micronoid: maxFee.toString(), max_payout_micronoid: "1000000", min_retained_micronoid: "250000" },
+      period_budget_wallet: { kind: "period_budget_wallet", spending_key: owner, recovery_key: owner, payout_recipient: null, recover_at: unlockHeight.toString(), max_fee_micronoid: maxFee.toString(), max_payout_micronoid: "1000000", min_retained_micronoid: "250000", start_height: (baseHeight + 1n).toString(), period_blocks: "100", budget_micronoid: "5000000" },
+      recurring_payment: { kind: "recurring_payment", payer: owner, payee: owner, first_due_height: (baseHeight + 10n).toString(), period_blocks: "100", payment_micronoid: "1000000", recover_at: unlockHeight.toString(), max_fee_micronoid: maxFee.toString() },
+      tranche_vesting: { kind: "tranche_vesting", beneficiary: owner, first_unlock_height: (baseHeight + 10n).toString(), period_blocks: "100", tranche_micronoid: "1000000", mature_at: unlockHeight.toString(), max_fee_micronoid: maxFee.toString() },
+    };
+    report.templateRecoveries = [];
+    for (const [kind, definition] of Object.entries(templateBase)) {
+      const numericField = kind === "timelocked_vault" ? "unlock_height"
+        : kind === "refundable_payment" ? "expiry_height"
+          : kind === "recurring_payment" ? "recover_at"
+            : kind === "tranche_vesting" ? "mature_at" : "recover_at";
+      const directDefinition = { ...definition, [numericField]: new LosslessNumber(String(definition[numericField])) };
+      const direct = await rpcCall(rpcUrl, "paranoid_createObject", [directDefinition]);
+      if (typeof direct?.address !== "string" || typeof direct?.opening_hex !== "string" || direct.opening_hex.length !== 1398 || String(direct.abi_version) !== "3") {
+        throw new Error(`Official ${kind} constructor did not return a valid ABI 3 opening.`);
+      }
+      const fixedDefinition = { ...definition };
+      delete fixedDefinition[numericField];
+      const recovered = await apiCall("/api/recover/template", {
+        definition: fixedDefinition,
+        ranges: { [numericField]: { from: String(definition[numericField]), to: String(definition[numericField]), step: "1" } },
+        targetAddress: direct.address,
+        limit: 1,
+      });
+      if (recovered.status !== "match_found" || recovered.checkedCandidates !== 1 || recovered.matches?.[0]?.opening_hex !== direct.opening_hex) {
+        throw new Error(`Relatch generic recovery failed to reproduce the official ${kind} constructor opening.`);
+      }
+      report.templateRecoveries.push({ kind, address: direct.address, abiVersion: String(direct.abi_version), status: "passed" });
+      report.checks.push({ name: `all-template recovery: ${kind}`, status: "passed" });
+      console.log(`PASS  ${kind} · official constructor and Relatch exact opening match`);
+    }
+
     const opening = await apiCall("/api/verify/opening", { openingHex: created.opening_hex });
     if (opening.valid !== true || opening.address !== created.address) {
       throw new Error("Relatch opening validation did not match the official constructor address.");
