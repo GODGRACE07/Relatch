@@ -61,7 +61,7 @@ function parseSharedContractFile(raw: string): Parano1dSharedContractFile {
   if (candidate.format !== "parano1d-contract" || candidate.version !== 1) {
     throw new Error("Unsupported shared contract format or version.");
   }
-  if (typeof candidate.name !== "string" || candidate.name.length > 80 || /[\u0000-\\u001f\\u007f]/.test(candidate.name)) {
+  if (typeof candidate.name !== "string" || candidate.name.length > 80 || /[\u0000-\u001f\u007f]/.test(candidate.name)) {
     throw new Error("The shared contract name is invalid or too long.");
   }
   if (typeof candidate.opening_hex !== "string" || !/^(?:[0-9a-f]{2}){699}$/i.test(candidate.opening_hex.replace(/^0x/i, ""))) {
