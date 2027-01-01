@@ -7,16 +7,16 @@ This status table distinguishes source implementation, automated test coverage, 
 | Responsive React workspace | Implemented in source | GitHub Actions dependency audit, TypeScript, tests, production build and Windows PowerShell 5.1 script parsing pass; live app visual QA remains |
 | Local timelocked-vault parameter draft | Implemented | 7 application unit tests pass |
 | Canonical public-input fingerprint | Implemented | Deterministic SHA-256 over public input; explicitly not a contract commitment |
-| Bounded candidate reconstruction | Implemented in source | Calls official `paranoid_createObject` constructor for each supplied candidate and matches the returned canonical address; requires live-node integration test |
-| Official opening ABI validation | Implemented in source | Uses `kind: "custom"` through the node constructor; requires known-good and deliberately malformed integration vectors |
-| Live funded-instance discovery | Implemented in source | Uses `paranoid_getObjectInstances` only after explicit node sync status; live node fixture still required |
+| Bounded candidate reconstruction | Implemented; live-node path passed | On 2027-01-01 the user's synced MAINNET node accepted an exact one-candidate timelocked-vault reconstruction; broader real lost-terms recovery still needs a funded fixture and realistic parameter ranges |
+| Official opening ABI validation | Implemented; live-node path passed | The local node accepted the exact 699-byte opening and returned the same canonical address; malformed-opening live vectors remain useful additional coverage |
+| Live funded-instance discovery | Implemented; live State path passed, funded fixture pending | The synced MAINNET node queried the test opening at height 447989 and returned zero slots, as expected for the deliberately unfunded test definition; actual funded-deposit enumeration remains unverified |
 | Contract receipt verification | Implemented in source | Uses `paranoid_verifyObjectReceipt`; known-valid, tampered, and non-canonical receipt fixtures still required |
-| Official Parano1d shared-file v1 export | Implemented in source | Uses `format`, `version`, `name`, `opening_hex`, and optional `proof` fields matching current GUI source; actual F7 GUI round-trip remains required |
-| Shared-file preview and local node import | Implemented in source | Official `custom` constructor, `walletWatchObject`, and optional call receipt retention through `walletImportObjectReceipt`; mocked bridge route tests pass |
+| Official Parano1d shared-file v1 export | Implemented; GUI acceptance user-confirmed | Shared-file v1 preview passed against the local node; the user confirmed the official F7 GUI accepted the exported file and listed it under MY CONTRACTS on 2027-01-01 |
+| Shared-file preview and local node import | Implemented; live watch-only import passed | Official `custom` constructor and `paranoid_walletWatchObject` succeeded against the user's local MAINNET node; optional call-receipt retention remains unexercised by this no-receipt fixture |
 | Funding-receipt attachment in shared files | Not supported yet | Current import accepts only `proof.kind = "call"`; funding proofs require ordinary payment receipt verification and recipient binding |
 | Local RPC bridge security | Implemented in source | Loopback-only RPC, fixed local browser origins, method allowlist, request bounds, selected-chain receipt anchoring; 9 bridge tests pass (16 automated tests total including the 7 app tests) |
-| Live Parano1d node integration harness | Implemented in source | `npm run integration:node` exercises a real synced local node, exact constructor search, opening validation, State, shared-file preview and optional watch-only import; it has not yet been run on the user's node |
-| Official GUI wallet acceptance | Not yet independently verified | User must open the generated JSON in the official GUI Contracts > OPEN FILE flow and choose ADD TO MY CONTRACTS & OPEN |
+| Live Parano1d node integration harness | Passed on user's Windows machine | `npm run integration:node` passed against a synced ABI 3 MAINNET node at height 447989: constructor, exact bounded reconstruction, opening validation, State query, shared-file preview and watch-only import all passed |
+| Official GUI wallet acceptance | User-confirmed pass | User reported that the official GUI accepted the generated JSON and listed it under MY CONTRACTS; this is user-confirmed rather than independently screen-recorded evidence |
 
 ## What this build can do
 
@@ -30,6 +30,6 @@ It never broadcasts, funds, calls, or mutates a wallet. It does not claim that a
 - The search cap is 128 candidate combinations per request.
 - Live State and canonical receipt verification require a node reporting `synced: true`.
 - A valid opening is public contract terms, not spending authority.
-- The live-node probe creates an unfunded test definition and optionally adds its public opening to the node's watch-only contract list. It never submits a transaction.
-- The shared-file shape follows the current official GUI source, but a real F7 Open File round-trip has not been run yet.
+- The live-node probe was run successfully on the user's Windows machine on 2027-01-01 against MAINNET, ABI 3, synced at height 447989. It created an unfunded test definition, queried State (zero slots expected), previewed the official shared file, and successfully added the public opening to the local watch-only list. It never submitted a transaction.
+- The shared-file shape was accepted in the official F7 GUI according to the user's confirmation; retain this as user-confirmed acceptance evidence.
 - Shared-file call receipts are supported. Shared-file funding receipts are rejected explicitly in this version.
