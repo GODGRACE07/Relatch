@@ -164,6 +164,17 @@ export function createBridgeServer({
     }
   }
 
+  async function requireSyncedNode() {
+    const status = await rpcCall("paranoid_getNodeStatus", []);
+    if (status?.synced !== true) {
+      throw Object.assign(
+        new Error("The Parano1d node is not synced. Current State and canonical receipt checks are disabled until sync_stage reaches tip and synced is true."),
+        { statusCode: 409 },
+      );
+    }
+    return status;
+  }
+
   async function handle(request, response) {
     const origin = request.headers.origin ?? null;
     const remoteAddress = request.socket.remoteAddress ?? "";
@@ -284,6 +295,7 @@ export function createBridgeServer({
       }
 
       if (request.method === "POST" && url.pathname === "/api/instances") {
+        await requireSyncedNode();
         const input = await readJson(request);
         const openingHex = assertHex(input.openingHex, "openingHex", 1398, 1398);
         const fromSlot = input.fromSlot ?? 0;
@@ -295,6 +307,7 @@ export function createBridgeServer({
       }
 
       if (request.method === "POST" && url.pathname === "/api/verify/receipt") {
+        await requireSyncedNode();
         const input = await readJson(request, MAX_RECEIPT_HEX + 1024);
         const receiptHex = assertHex(input.receiptHex, "receiptHex", null, MAX_RECEIPT_HEX);
         const result = await rpcCall("paranoid_verifyObjectReceipt", [receiptHex]);
