@@ -29,3 +29,9 @@
 .instance-row code{font:8px 'DM Mono';color:#8993a5;overflow-wrap:anywhere}
 .instance-results>small{display:block;margin-top:10px;color:#707b8e;font:8px 'DM Mono';overflow-wrap:anywhere}
 @media(max-width:700px){.form-actions{width:100%}.form-actions>*{flex:1}.match-row{align-items:stretch;flex-direction:column}.instance-row{grid-template-columns:.7fr 1fr}.instance-row code{grid-column:span 2}.form-footer .form-actions .btn-primary,.form-footer .form-actions .btn-secondary{width:auto}}
+
+.field-row.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.load-more{width:100%;margin-top:12px}
+.offline-tag.is-synced{color:#86bf9b}
+.offline-tag.is-synced span{background:#79b995}
+@media(max-width:700px){.field-row.three{grid-template-columns:1fr}}
