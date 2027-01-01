@@ -70,3 +70,13 @@
   .template-field-grid { grid-template-columns: minmax(0, 1fr); }
   .template-range-fields { grid-template-columns: 1fr 1fr; }
 }
+
+
+.node-records-panel { margin-top: 22px; }
+.node-record-result { margin-top: 16px; padding: 14px; border: 1px solid #2b3342; border-radius: 12px; background: rgba(8,14,24,.55); min-width: 0; }
+.node-record-result .panel-head { align-items: center; }
+.node-record-result pre { max-height: 360px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 11px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace; color: #c8d2df; padding: 12px; background: rgba(0,0,0,.22); border-radius: 8px; }
+@media (max-width: 680px) {
+  .node-records-panel .form-footer { align-items: flex-start; flex-direction: column; gap: 12px; }
+  .node-records-panel .form-actions { width: 100%; display: grid; grid-template-columns: 1fr; }
+}
