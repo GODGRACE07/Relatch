@@ -85,6 +85,7 @@ function App() {
   const current = navigation.find((item) => item.id === page)!;
   const params: TimelockedVaultInput = { owner, unlockHeight, maxFee };
   const bridgeConnected = bridgeHealth?.connected === true;
+  const bridgeReady = bridgeConnected && bridgeHealth?.node?.synced === true;
 
   useEffect(() => {
     let active = true;
@@ -158,8 +159,8 @@ function App() {
     setInstanceResult(null);
     setInstanceError("");
     if (nextErrors.length) return;
-    if (!bridgeConnected) {
-      setNotice("The local bridge and Parano1d node are not connected. Start the bridge beside your node, then refresh status.");
+    if (!bridgeReady) {
+      setNotice(bridgeConnected ? "The Parano1d node is connected but not yet synced. Relatch will not run a live-state recovery search until the node reports synced." : "The local bridge and Parano1d node are not connected. Start the bridge beside your node, then refresh status.");
       return;
     }
     setBridgeBusy(true);
@@ -281,8 +282,8 @@ function App() {
       <div className="sidebar-bottom">
         <div className="connection-card">
           <div className="connection-title"><span className={bridgeConnected ? "online-dot" : "pulse-dot"} /> Node connection</div>
-          <strong>{bridgeConnected ? "Node connected" : "Not connected"}</strong>
-          <p>{bridgeConnected ? `ABI ${bridgeHealth?.node?.abiVersion ?? "—"} · ${bridgeHealth?.node?.runtimeAvailable ? "runtime available" : "runtime unavailable"}` : "Live network access needs the private local bridge."}</p>
+          <strong>{bridgeReady ? "Node synced" : bridgeConnected ? "Node syncing" : "Not connected"}</strong>
+          <p>{bridgeConnected ? `ABI ${bridgeHealth?.node?.abiVersion ?? "—"} · ${bridgeHealth?.node?.syncStage ?? "unknown"}` : "Live network access needs the private local bridge."}</p>
           <button className="connection-link" onClick={refreshNode}>{bridgeBusy ? "Checking…" : "Refresh node status"} <RefreshCw size={13} /></button>
         </div>
         <div className="sidebar-foot"><Shield size={14} /> Local-first by design <span>v0.1</span></div>
@@ -301,7 +302,7 @@ function App() {
             <div className="breadcrumbs"><span>Relatch</span><ChevronRight size={14} /><strong>{current.label}</strong></div>
           </div>
           <div className="topbar-right">
-            <div className={`network-pill ${bridgeConnected ? "network-online" : ""}`}><span className={bridgeConnected ? "online-dot" : "offline-dot"} /> {bridgeConnected ? "Node connected" : "Node offline"}</div>
+            <div className={`network-pill ${bridgeConnected ? "network-online" : ""}`}><span className={bridgeConnected ? "online-dot" : "offline-dot"} /> {bridgeReady ? "Node synced" : bridgeConnected ? "Node syncing" : "Node offline"}</div>
             <div className="avatar">G</div>
           </div>
         </header>
@@ -335,7 +336,7 @@ function App() {
                 <StatusLine label="Browser workspace" value="Ready" good />
                 <StatusLine label="Recovery model" value="Input draft only" />
                 <StatusLine label="Protocol constructor" value={bridgeConnected ? "Official RPC available" : "Waiting for local node"} good={bridgeConnected} />
-                <StatusLine label="Parano1d node" value={bridgeConnected ? `Connected · height ${bridgeHealth?.node?.chainHeight}` : "Not connected"} good={bridgeConnected} />
+                <StatusLine label="Parano1d node" value={bridgeConnected ? `${bridgeHealth?.node?.synced ? "Synced" : "Not synced"} · height ${bridgeHealth?.node?.chainHeight}` : "Not connected"} good={bridgeReady} />
                 <StatusLine label="Official wallet import" value="Not validated" />
                 <div className="status-note"><CircleAlert size={15} /> No chain or wallet claims are made until verified.</div>
               </div>
@@ -346,7 +347,7 @@ function App() {
 
         {page === "recover" && (
           <section className="page-content">
-            <PageIntro kicker="RECOVERY WORKSPACE" title={<>Reconstruct with<br /><em>known constraints.</em></>} desc="Start by entering the public parameters you already know. Relatch will prepare a local record without inventing missing values." />
+            <PageIntro kicker="RECOVERY WORKSPACE" title={<>Reconstruct with<br /><em>known constraints.</em></>} desc="Enter the public parameters you already know and the target contract address. Relatch searches a bounded candidate set through the official local constructor." />
             <div className="two-column recover-layout">
               <div className="panel form-panel">
                 <div className="panel-head"><div><span className="section-kicker">STEP 01 / PARAMETERS</span><h3>Contract details</h3></div><span className="mini-tag">LOCAL ONLY</span></div>
@@ -363,7 +364,7 @@ function App() {
                   <div className="field-block"><label htmlFor="fee-to">Maximum fee · to (μNOID)</label><input id="fee-to" inputMode="numeric" type="text" value={maxFeeTo} onChange={(e) => setMaxFeeTo(e.target.value)} placeholder={maxFee || "same as from"} /></div>
                 </div>
                 {errors.length > 0 && <div className="error-box">{errors.map((error) => <div key={error}><CircleAlert size={14} />{error}</div>)}</div>}
-                <div className="form-footer"><span><Shield size={14} /> No secrets · maximum 128 candidates</span><div className="form-actions"><button className="btn-secondary" onClick={prepareCandidate}>Local draft</button><button className="btn-primary" onClick={searchOnNode} disabled={bridgeBusy || !bridgeConnected}>{bridgeBusy ? "Searching…" : "Search with node"} <ArrowRight size={15} /></button></div></div>
+                <div className="form-footer"><span><Shield size={14} /> No secrets · maximum 128 candidates</span><div className="form-actions"><button className="btn-secondary" onClick={prepareCandidate}>Local draft</button><button className="btn-primary" onClick={searchOnNode} disabled={bridgeBusy || !bridgeReady}>{bridgeBusy ? "Searching…" : "Search with node"} <ArrowRight size={15} /></button></div></div>
               </div>
               <div className="panel guide-panel">
                 <div className="guide-symbol"><Search size={21} /></div><span className="section-kicker">WHAT HAPPENS NEXT</span><h3>Bounded means<br />no blind guessing.</h3><p>Relatch uses only parameters you can support. When connected, the local node runs its official constructor for each bounded parameter combination and compares the derived address.</p>
