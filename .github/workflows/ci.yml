@@ -42,3 +42,30 @@ jobs:
           path: Relatch-source.zip
           if-no-files-found: error
           retention-days: 7
+
+  windows-script-validation:
+    name: Validate Windows PowerShell 5.1 helpers
+    runs-on: windows-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+      - name: Parse PowerShell 5.1 scripts
+        shell: powershell
+        run: |
+          $files = @(
+            "scripts/setup-parano1d-core.ps1",
+            "scripts/stop-parano1d-core.ps1"
+          )
+          foreach ($file in $files) {
+            $tokens = $null
+            $parseErrors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              (Resolve-Path $file),
+              [ref]$tokens,
+              [ref]$parseErrors
+            ) | Out-Null
+            if ($parseErrors.Count -gt 0) {
+              $parseErrors | Format-List | Out-String | Write-Error
+            }
+            Write-Host "PowerShell syntax OK: $file"
+          }
