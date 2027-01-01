@@ -4,7 +4,7 @@ This status table distinguishes source implementation, automated test coverage, 
 
 | Capability | Current status | Evidence / remaining check |
 | --- | --- | --- |
-| Responsive React workspace | Implemented in source | GitHub Actions TypeScript check and production build pass; device/browser visual QA remains |
+| Responsive React workspace | Implemented in source | GitHub Actions dependency audit, TypeScript, tests, production build and Windows PowerShell 5.1 script parsing pass; live app visual QA remains |
 | Local timelocked-vault parameter draft | Implemented | 7 application unit tests pass |
 | Canonical public-input fingerprint | Implemented | Deterministic SHA-256 over public input; explicitly not a contract commitment |
 | Bounded candidate reconstruction | Implemented in source | Calls official `paranoid_createObject` constructor for each supplied candidate and matches the returned canonical address; requires live-node integration test |
@@ -14,7 +14,7 @@ This status table distinguishes source implementation, automated test coverage, 
 | Official Parano1d shared-file v1 export | Implemented in source | Uses `format`, `version`, `name`, `opening_hex`, and optional `proof` fields matching current GUI source; actual F7 GUI round-trip remains required |
 | Shared-file preview and local node import | Implemented in source | Official `custom` constructor, `walletWatchObject`, and optional call receipt retention through `walletImportObjectReceipt`; mocked bridge route tests pass |
 | Funding-receipt attachment in shared files | Not supported yet | Current import accepts only `proof.kind = "call"`; funding proofs require ordinary payment receipt verification and recipient binding |
-| Local RPC bridge security | Implemented in source | Loopback-only RPC, fixed local browser origins, method allowlist, request bounds, selected-chain receipt anchoring; 10 bridge tests pass |
+| Local RPC bridge security | Implemented in source | Loopback-only RPC, fixed local browser origins, method allowlist, request bounds, selected-chain receipt anchoring; 9 bridge tests pass (16 automated tests total including the 7 app tests) |
 | Live Parano1d node integration harness | Implemented in source | `npm run integration:node` exercises a real synced local node, exact constructor search, opening validation, State, shared-file preview and optional watch-only import; it has not yet been run on the user's node |
 | Official GUI wallet acceptance | Not yet independently verified | User must open the generated JSON in the official GUI Contracts > OPEN FILE flow and choose ADD TO MY CONTRACTS & OPEN |
 
