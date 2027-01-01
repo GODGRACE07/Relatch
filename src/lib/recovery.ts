@@ -1,7 +1,7 @@
 export interface TimelockedVaultInput {
   owner: string;
-  unlockHeight: number;
-  maxFee: number;
+  unlockHeight: string;
+  maxFee: string;
 }
 
 export interface CandidateRecord {
@@ -14,14 +14,24 @@ export interface CandidateRecord {
   notice: string;
 }
 
+const U64_MAX = (1n << 64n) - 1n;
+
+function parseU64(value: string, field: string): bigint | null {
+  if (!/^(0|[1-9][0-9]*)$/.test(value)) return null;
+  const parsed = BigInt(value);
+  if (parsed > U64_MAX) return null;
+  return parsed;
+}
+
 export function validateTimelockedVaultInput(input: TimelockedVaultInput): string[] {
   const errors: string[] = [];
   if (!input.owner.trim()) errors.push("Enter the known public owner address.");
-  if (!Number.isSafeInteger(input.unlockHeight) || input.unlockHeight <= 0) {
-    errors.push("Unlock height must be a positive whole number.");
+  const unlockHeight = parseU64(input.unlockHeight, "unlockHeight");
+  if (unlockHeight === null || unlockHeight === 0n) {
+    errors.push("Unlock height must be a canonical positive u64 decimal string.");
   }
-  if (!Number.isSafeInteger(input.maxFee) || input.maxFee < 0) {
-    errors.push("Maximum fee must be a non-negative whole number.");
+  if (parseU64(input.maxFee, "maxFee") === null) {
+    errors.push("Maximum fee must be a canonical u64 decimal string in μNOID.");
   }
   return errors;
 }
