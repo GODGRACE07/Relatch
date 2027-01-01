@@ -317,6 +317,11 @@ export function createBridgeServer({
             synced: status.synced === true,
             syncStage: status.sync_stage ?? "unknown",
             testnet: status.testnet === true,
+            activationHeight: String(protocol.activation_height ?? ""),
+            activeAtNextBlock: protocol.active_at_next_block === true,
+            instructions: protocol.instructions ?? null,
+            persistentRegisters: protocol.persistent_registers ?? null,
+            classes: Array.isArray(protocol.classes) ? protocol.classes : [],
           },
           checkedAt: new Date().toISOString(),
         }, origin);
@@ -366,6 +371,76 @@ export function createBridgeServer({
           note: matches.length
             ? "The official local Parano1d constructor returned an opening whose address matches the supplied target. This does not prove any instance is funded."
             : "No matching address was found inside the exact supplied ranges. This does not prove that no valid opening exists outside those bounds.",
+        }, origin);
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/object/restore") {
+        const input = await readJson(request);
+        const address = typeof input.address === "string" ? input.address.trim() : "";
+        if (!/^o1[0-9a-z]{20,100}$/.test(address)) throw new Error("Enter a canonical-looking public Parano1d contract address.");
+        const result = await rpcCall("paranoid_walletGetObjectOpening", [address]);
+        if (!result || typeof result.opening_hex !== "string" || result.address !== address) {
+          throw new Error("The local wallet does not have public opening terms retained for this address. An arbitrary address preimage cannot be reconstructed from its hash.");
+        }
+        const openingHex = assertHex(result.opening_hex, "restored opening", 1398, 1398);
+        return sendJson(response, 200, {
+          restored: true,
+          address: result.address,
+          openingHex,
+          abiVersion: result.abi_version ?? null,
+          codeId: result.code_id ?? null,
+          state: result.state ?? null,
+          note: "Opening restored from this node's locally retained wallet records. This is not a global chain lookup or proof of a funded live instance.",
+        }, origin);
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/object/status") {
+        await requireSyncedNode();
+        const input = await readJson(request);
+        const openingHex = assertHex(input.openingHex, "openingHex", 1398, 1398);
+        const slotIndex = input.slotIndex;
+        if (!Number.isSafeInteger(slotIndex) || slotIndex < 0 || slotIndex > 0xffffffff) throw new Error("slotIndex must be a u32.");
+        const result = await rpcCall("paranoid_getObjectStatus", [openingHex, slotIndex]);
+        return sendJson(response, 200, { ...result, queriedAt: new Date().toISOString() }, origin);
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/object/states") {
+        await requireSyncedNode();
+        const input = await readJson(request);
+        const openingHex = assertHex(input.openingHex, "openingHex", 1398, 1398);
+        const afterRoot = input.afterRoot === undefined ? null : input.afterRoot;
+        if (afterRoot !== null && (typeof afterRoot !== "string" || !/^[0-9a-f]{64}$/i.test(afterRoot))) throw new Error("afterRoot must be null or a 32-byte hexadecimal root.");
+        const limit = input.limit ?? 64;
+        if (!Number.isSafeInteger(limit) || limit < 1 || limit > 64) throw new Error("limit must be from 1 to 64.");
+        const result = await rpcCall("paranoid_walletListObjectStates", [openingHex, afterRoot, limit]);
+        return sendJson(response, 200, { ...result, queriedAt: new Date().toISOString() }, origin);
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/object/activity") {
+        await requireSyncedNode();
+        const input = await readJson(request);
+        const openingHex = assertHex(input.openingHex, "openingHex", 1398, 1398);
+        const afterCursor = input.afterCursor === undefined ? null : input.afterCursor;
+        if (afterCursor !== null && (typeof afterCursor !== "string" || afterCursor.length > 512)) throw new Error("afterCursor must be null or a cursor string of at most 512 characters.");
+        const limit = input.limit ?? 64;
+        if (!Number.isSafeInteger(limit) || limit < 1 || limit > 64) throw new Error("limit must be from 1 to 64.");
+        const result = await rpcCall("paranoid_walletListObjectReceipts", [openingHex, afterCursor, limit]);
+        return sendJson(response, 200, { ...result, queriedAt: new Date().toISOString() }, origin);
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/verify/payment-receipt") {
+        await requireSyncedNode();
+        const input = await readJson(request, 256 * 1024 + 1024);
+        const receiptHex = assertHex(input.receiptHex, "receiptHex", null, 256 * 1024);
+        const result = await rpcCall("paranoid_verifyReceipt", [receiptHex]);
+        const verified = result?.merkle_valid === true && result?.canonical === true && result?.confirmed === true;
+        return sendJson(response, 200, {
+          ...result,
+          valid: verified,
+          note: verified
+            ? "The ordinary payment receipt has a valid Merkle proof and is confirmed on this node's canonical chain. Check its authenticated outputs against the expected contract address and amount."
+            : "The ordinary payment receipt is not fully verified as confirmed and canonical. Do not treat it as evidence of a deposit.",
+          verifiedAt: new Date().toISOString(),
         }, origin);
       }
 
