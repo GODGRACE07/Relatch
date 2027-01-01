@@ -1,6 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import type { ChangeEvent, ReactNode } from "react";
-const ChainScene = lazy(() => import("./components/ChainScene"));
 import TemplateRecoveryPanel from "./components/TemplateRecoveryPanel";
 import NodeRecordsPanel from "./components/NodeRecordsPanel";
 import { fetchBridgeHealth, fetchObjectInstances, searchVaultCandidates, verifyObjectReceipt, verifyOpeningWithNode, type BridgeHealth, type VaultSearchResult, type OpeningVerification,
@@ -40,6 +39,8 @@ import {
   type CandidateRecord,
   type TimelockedVaultInput,
 } from "./lib/recovery";
+
+const ChainScene = lazy(() => import("./components/ChainScene"));
 
 type Page = "overview" | "recover" | "proof" | "carry" | "activity" | "settings";
 type EventItem = { title: string; detail: string; time: string; kind: "draft" | "export" | "check" | "import" };
@@ -755,7 +756,7 @@ function App() {
           <section className="page-content">
             <div className="welcome-row">
               <div><div className="eyebrow"><span className="eyebrow-line" /> CONTRACT INTELLIGENCE</div><h1>Recover what<br /><em>you can prove.</em></h1><p className="hero-copy">A careful workspace for reconstructing known contract terms, checking evidence, and carrying verified records.</p></div>
-              <Suspense fallback={<div className="chain-scene" aria-hidden="true" />}><ChainScene /></Suspense>
+              <Suspense fallback={<div className="hero-ornament chain-scene" aria-hidden="true"><div className="chain-fallback"><div className="orbit orbit-one" /><div className="orbit orbit-two" /><div className="orbit-core" /><div className="orbit-node node-a" /><div className="orbit-node node-b" /><div className="orbit-node node-c" /></div></div>}><ChainScene /></Suspense>
             </div>
             <div className="action-strip">
               <div className="action-icon"><RefreshCw size={18} /></div><div className="action-copy"><strong>Start with what you know</strong><span>Build a constrained parameter draft for a supported contract.</span></div>
