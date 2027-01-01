@@ -282,6 +282,7 @@ export function createBridgeServer({
         "Access-Control-Allow-Origin": origin ?? "null",
         "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
         "Access-Control-Allow-Headers": "Content-Type",
+        "Access-Control-Allow-Private-Network": "true",
         "Access-Control-Max-Age": "600",
         Vary: "Origin",
       });
