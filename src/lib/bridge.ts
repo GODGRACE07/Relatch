@@ -76,12 +76,21 @@ export function fetchObjectInstances(openingHex: string, fromSlot = 0, limit = 6
   });
 }
 
-export function verifyObjectReceipt(receiptHex: string): Promise<{
+export interface ContractReceiptVerification {
   valid: boolean;
   height?: number | string;
   txid?: string;
-  canonical?: boolean;
-}> {
+  terminal?: boolean;
+  authority?: string;
+  input_micronoid?: number | string;
+  fee_micronoid?: number | string;
+  retained_micronoid?: number | string;
+  original?: { address?: string };
+  successor?: { address?: string } | null;
+  payout?: { address: string; amount_micronoid: number | string } | null;
+}
+
+export function verifyObjectReceipt(receiptHex: string): Promise<ContractReceiptVerification> {
   return requestJson("/api/verify/receipt", {
     method: "POST",
     body: JSON.stringify({ receiptHex }),
