@@ -92,7 +92,7 @@ function App() {
   const current = navigation.find((item) => item.id === page)!;
   const params: TimelockedVaultInput = { owner, unlockHeight, maxFee };
   const bridgeConnected = bridgeHealth?.connected === true;
-  const bridgeReady = bridgeConnected && bridgeHealth?.node?.synced === true;
+  const bridgeSynced = bridgeConnected && bridgeHealth?.node?.synced === true;
 
   useEffect(() => {
     let active = true;
@@ -166,8 +166,8 @@ function App() {
     setInstanceResult(null);
     setInstanceError("");
     if (nextErrors.length) return;
-    if (!bridgeReady) {
-      setNotice(bridgeConnected ? "The Parano1d node is connected but not yet synced. Relatch will not run a live-state recovery search until the node reports synced." : "The local bridge and Parano1d node are not connected. Start the bridge beside your node, then refresh status.");
+    if (!bridgeConnected) {
+      setNotice("The local bridge and Parano1d node are not connected. Start the bridge beside your node, then refresh status.");
       return;
     }
     setBridgeBusy(true);
@@ -202,6 +202,10 @@ function App() {
   const inspectInstances = async () => {
     const match = searchResult?.matches[0];
     if (!match) return;
+    if (!bridgeSynced) {
+      setInstanceError("Current State queries are disabled until the local node reports synced.");
+      return;
+    }
     setBridgeBusy(true);
     setInstanceError("");
     try {
@@ -248,8 +252,8 @@ function App() {
       setOpeningVerificationBusy(false);
       return;
     }
-    if (!bridgeReady) {
-      setOpeningVerificationError("Connect a synced Parano1d node before validating an opening.");
+    if (!bridgeConnected) {
+      setOpeningVerificationError("Connect the local Parano1d bridge before validating an opening.");
       setOpeningVerificationBusy(false);
       return;
     }
@@ -274,7 +278,7 @@ function App() {
       setReceiptError("Paste a complete contract receipt as even-length hexadecimal, up to the documented size limit.");
       return;
     }
-    if (!bridgeReady) {
+    if (!bridgeSynced) {
       setReceiptError("Receipt verification needs a connected, synced Parano1d node.");
       return;
     }
@@ -427,7 +431,7 @@ function App() {
                   <div className="field-block"><label htmlFor="fee-to">Maximum fee · to (μNOID)</label><input id="fee-to" inputMode="numeric" type="text" value={maxFeeTo} onChange={(e) => setMaxFeeTo(e.target.value)} placeholder={maxFee || "same as from"} /></div>
                 </div>
                 {errors.length > 0 && <div className="error-box">{errors.map((error) => <div key={error}><CircleAlert size={14} />{error}</div>)}</div>}
-                <div className="form-footer"><span><Shield size={14} /> No secrets · maximum 128 candidates</span><div className="form-actions"><button className="btn-secondary" onClick={prepareCandidate}>Local draft</button><button className="btn-primary" onClick={searchOnNode} disabled={bridgeBusy || !bridgeReady}>{bridgeBusy ? "Searching…" : "Search with node"} <ArrowRight size={15} /></button></div></div>
+                <div className="form-footer"><span><Shield size={14} /> No secrets · maximum 128 candidates</span><div className="form-actions"><button className="btn-secondary" onClick={prepareCandidate}>Local draft</button><button className="btn-primary" onClick={searchOnNode} disabled={bridgeBusy || !bridgeConnected}>{bridgeBusy ? "Searching…" : "Search with node"} <ArrowRight size={15} /></button></div></div>
               </div>
               <div className="panel guide-panel">
                 <div className="guide-symbol"><Search size={21} /></div><span className="section-kicker">WHAT HAPPENS NEXT</span><h3>Bounded means<br />no blind guessing.</h3><p>Relatch uses only parameters you can support. When connected, the local node runs its official constructor for each bounded parameter combination and compares the derived address.</p>
@@ -440,7 +444,7 @@ function App() {
               <div className="candidate-fields"><div><span>TARGET ADDRESS</span><strong>{targetAddress}</strong></div><div><span>CANDIDATES CHECKED</span><strong>{searchResult.checkedCandidates}</strong></div><div><span>ADDRESS MATCHES</span><strong>{searchResult.matches.length}</strong></div></div>
               <p className="result-note">{searchResult.note}</p>
               {searchResult.matches.map((match, index) => <div className="match-row" key={match.address + index}><div><span>DERIVED OPENING</span><strong>{match.address}</strong><code>{match.opening_hex.slice(0, 44)}…</code></div><button className="btn-secondary" onClick={() => { setOpeningHex(match.opening_hex); go("proof"); }}>Inspect proof <ArrowRight size={14} /></button></div>)}
-              {searchResult.matches.length > 0 && <div className="candidate-bottom"><p>Address equality is the official constructor match. It does not establish that any instance is currently funded.</p><button className="btn-primary" onClick={inspectInstances} disabled={bridgeBusy}>{bridgeBusy ? "Querying…" : "Find funded instances"} <ArrowRight size={14} /></button></div>}
+              {searchResult.matches.length > 0 && <div className="candidate-bottom"><p>Address equality is the official constructor match. It does not establish that any instance is currently funded.</p><button className="btn-primary" onClick={inspectInstances} disabled={bridgeBusy || !bridgeSynced}>{bridgeBusy ? "Querying…" : bridgeSynced ? "Find funded instances" : "Node must sync first"} <ArrowRight size={14} /></button></div>}
               {instanceError && <div className="error-box"><div><CircleAlert size={14} />{instanceError}</div></div>}
               {instanceResult && <div className="instance-results"><div className="instance-header"><strong>Live State snapshot</strong><span>Height {String(instanceResult.height)}</span></div>{instanceResult.slots.length === 0 ? <p className="result-note">No instances returned for this opening at the observed tip.</p> : instanceResult.slots.map((slot) => <div className="instance-row" key={slot.slot_index}><span>Slot {slot.slot_index}</span><strong>{slot.empty ? "Empty" : `${String(slot.value)} μNOID`}</strong><code>Creation ID: {String(slot.creation_id)}</code></div>)}<small>Tip hash: {instanceResult.tip_hash}</small></div>}
             </div>}
@@ -461,7 +465,7 @@ function App() {
               <div className="panel proof-input-panel">
                 <div className="panel-head"><div><span className="section-kicker">LOCAL FORMAT CHECK</span><h3>Inspect opening bytes</h3></div><span className="mini-tag">SYNTAX ONLY</span></div>
                 <label className="field-block"><span>Public opening hex</span><textarea value={openingHex} onChange={(e) => { setOpeningHex(e.target.value); setHexResult("idle"); setOpeningVerification(null); setOpeningVerificationError(""); }} placeholder="Paste hexadecimal opening bytes..." spellCheck={false} rows={7} /></label>
-                <div className="form-footer"><span>No private keys accepted</span><div className="form-actions"><button className="btn-secondary" onClick={validateHex}>Check syntax</button><button className="btn-primary" onClick={validateOpeningOnNode} disabled={openingVerificationBusy || !bridgeReady}>{openingVerificationBusy ? "Verifying…" : "Verify with node"} <ArrowRight size={15} /></button></div></div>
+                <div className="form-footer"><span>No private keys accepted</span><div className="form-actions"><button className="btn-secondary" onClick={validateHex}>Check syntax</button><button className="btn-primary" onClick={validateOpeningOnNode} disabled={openingVerificationBusy || !bridgeConnected}>{openingVerificationBusy ? "Verifying…" : "Verify with node"} <ArrowRight size={15} /></button></div></div>
                 {hexResult !== "idle" && <div className={`validation-result ${hexResult}`}>{hexResult === "valid" ? <Check size={16} /> : <CircleAlert size={16} />}{hexResult === "valid" ? "Hex syntax is valid. Use node verification for ABI validation." : "Opening hex is not valid."}</div>}
                 {openingVerificationError && <div className="error-box"><div><CircleAlert size={14} />{openingVerificationError}</div></div>}
                 {openingVerification && <div className="validation-result valid"><Check size={16} /><span>Accepted by Parano1d ABI. Address: <strong>{openingVerification.address}</strong> · ABI {openingVerification.abiVersion ?? "unknown"}</span></div>}
@@ -470,7 +474,7 @@ function App() {
                 <div className="panel-head"><div><span className="section-kicker">VERIFICATION PIPELINE</span><h3>Proof stages</h3></div></div>
                 <ProofStage icon={Check} title="Hex syntax" desc="Local character and byte-pair check" state={hexResult === "valid" ? "complete" : "waiting"} />
                 <ProofStage icon={Fingerprint} title="Opening ABI validation" desc={openingVerification ? `Accepted · ${openingVerification.address}` : "Requires official Parano1d node constructor"} state={openingVerification?.valid ? "complete" : openingVerificationError ? "blocked" : "waiting"} />
-                <ProofStage icon={Network} title="Live instance lookup" desc={instanceResult ? `State snapshot at height ${String(instanceResult.height)}` : bridgeReady ? "Run a bounded recovery search first" : "Requires a synced node"} state={instanceResult ? "complete" : "blocked"} />
+                <ProofStage icon={Network} title="Live instance lookup" desc={instanceResult ? `State snapshot at height ${String(instanceResult.height)}` : bridgeSynced ? "Run a bounded recovery search first" : "Requires a synced node"} state={instanceResult ? "complete" : bridgeSynced ? "waiting" : "blocked"} />
                 <ProofStage icon={FileCheck2} title="Receipt verification" desc={receiptResult ? `Receipt ${receiptResult.valid ? "valid" : "invalid"}` : "Verify a contract receipt below"} state={receiptResult?.valid ? "complete" : receiptResult ? "blocked" : "waiting"} last />
                 <div className="warning-note"><LockKeyhole size={15} /> Syntax validation is not cryptographic proof and does not establish funding or spendability.</div>
               </div>
@@ -479,7 +483,7 @@ function App() {
               <div className="panel-head"><div><span className="section-kicker">CONTRACT RECEIPT</span><h3>Verify historical evidence</h3></div><span className="mini-tag">READ ONLY</span></div>
               <p className="result-note">Paste the raw Parano1d contract receipt hex. The official node verifies its proof and returns the recorded call details. A receipt does not establish that the output remains unspent.</p>
               <label className="field-block"><span>Contract receipt hex</span><textarea value={receiptHex} onChange={(e) => { setReceiptHex(e.target.value); setReceiptResult(null); setReceiptError(""); }} placeholder="Paste the contract receipt hexadecimal..." spellCheck={false} rows={5} /></label>
-              <div className="form-footer"><span>Contract receipts only · not ordinary payment receipts</span><button className="btn-primary" onClick={verifyReceiptOnNode} disabled={receiptBusy || !bridgeReady}>{receiptBusy ? "Verifying…" : "Verify receipt"} <ArrowRight size={15} /></button></div>
+              <div className="form-footer"><span>Contract receipts only · not ordinary payment receipts</span><button className="btn-primary" onClick={verifyReceiptOnNode} disabled={receiptBusy || !bridgeSynced}>{receiptBusy ? "Verifying…" : "Verify receipt"} <ArrowRight size={15} /></button></div>
               {receiptError && <div className="error-box"><div><CircleAlert size={14} />{receiptError}</div></div>}
               {receiptResult && <div className={`validation-result ${receiptResult.valid ? "valid" : "invalid"}`}>{receiptResult.valid ? <Check size={16} /> : <CircleAlert size={16} />}<span>{receiptResult.valid ? "The node accepted this contract receipt." : "The node did not validate this contract receipt."}{receiptResult.valid && receiptResult.txid ? <><br />Transaction: <code>{receiptResult.txid}</code><br />Height: {String(receiptResult.height)} · Authority: {receiptResult.authority} · Terminal: {String(receiptResult.terminal)}</> : null}</span></div>}
             </div>
