@@ -1,41 +1,31 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import {
   Activity,
   ArrowDownToLine,
   ArrowLeftRight,
   ArrowRight,
   BadgeCheck,
-  BookOpen,
   Check,
   ChevronRight,
   CircleAlert,
-  CircleHelp,
-  Clock3,
-  Command,
   Copy,
   Database,
   FileCheck2,
   Fingerprint,
-  Gauge,
   Github,
-  KeyRound,
   LayoutDashboard,
   Link2,
   LockKeyhole,
   Menu,
   Network,
-  Plus,
-  Radio,
   RefreshCw,
   Search,
   Shield,
   ShieldCheck,
   SlidersHorizontal,
-  Sparkles,
   Upload,
   Wallet,
   X,
-  Zap,
 } from "lucide-react";
 import {
   canonicalVaultInput,
@@ -85,13 +75,9 @@ function App() {
   const current = navigation.find((item) => item.id === page)!;
   const params: TimelockedVaultInput = {
     owner,
-    unlockHeight: Number(unlockHeight),
-    maxFee: Number(maxFee),
+    unlockHeight: unlockHeight.trim() === "" ? Number.NaN : Number(unlockHeight),
+    maxFee: maxFee.trim() === "" ? Number.NaN : Number(maxFee),
   };
-  const formattedFee = useMemo(() => {
-    const n = Number(maxFee);
-    return maxFee !== "" && Number.isFinite(n) ? n.toLocaleString() : "—";
-  }, [maxFee]);
 
   const go = (target: Page) => {
     setPage(target);
@@ -369,7 +355,7 @@ function App() {
   );
 }
 
-function Metric({ icon: Icon, label, value, note, tone }: { icon: typeof Gauge; label: string; value: string; note: string; tone: string }) {
+function Metric({ icon: Icon, label, value, note, tone }: { icon: typeof LayoutDashboard; label: string; value: string; note: string; tone: string }) {
   return <div className="metric-card"><div className={`metric-icon ${tone}`}><Icon size={17} /></div><span className="metric-label">{label}</span><strong className="metric-value">{value}</strong><span className="metric-note">{note}</span></div>;
 }
 function WorkflowStep({ number, title, desc, icon: Icon, last = false }: { number: string; title: string; desc: string; icon: typeof RefreshCw; last?: boolean }) {
