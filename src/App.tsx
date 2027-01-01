@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
+import { fetchBridgeHealth, fetchObjectInstances, searchVaultCandidates, type BridgeHealth, type VaultSearchResult } from "./lib/bridge";
 import {
   Activity,
   ArrowDownToLine,
@@ -60,6 +62,14 @@ async function fingerprint(value: string): Promise<string> {
 function App() {
   const [page, setPage] = useState<Page>("overview");
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [bridgeHealth, setBridgeHealth] = useState<BridgeHealth | null>(null);
+  const [bridgeBusy, setBridgeBusy] = useState(false);
+  const [targetAddress, setTargetAddress] = useState("");
+  const [unlockHeightTo, setUnlockHeightTo] = useState("");
+  const [maxFeeTo, setMaxFeeTo] = useState("");
+  const [searchResult, setSearchResult] = useState<VaultSearchResult | null>(null);
+  const [instanceResult, setInstanceResult] = useState<Awaited<ReturnType<typeof fetchObjectInstances>> | null>(null);
+  const [instanceError, setInstanceError] = useState("");
   const [owner, setOwner] = useState("");
   const [unlockHeight, setUnlockHeight] = useState("");
   const [maxFee, setMaxFee] = useState("");
@@ -73,10 +83,29 @@ function App() {
   const [copied, setCopied] = useState(false);
 
   const current = navigation.find((item) => item.id === page)!;
-  const params: TimelockedVaultInput = {
-    owner,
-    unlockHeight: unlockHeight.trim() === "" ? Number.NaN : Number(unlockHeight),
-    maxFee: maxFee.trim() === "" ? Number.NaN : Number(maxFee),
+  const params: TimelockedVaultInput = { owner, unlockHeight, maxFee };
+  const bridgeConnected = bridgeHealth?.connected === true;
+
+  useEffect(() => {
+    let active = true;
+    fetchBridgeHealth()
+      .then((health) => { if (active) setBridgeHealth(health); })
+      .catch(() => {
+        if (active) setBridgeHealth({ connected: false, node: null, message: "Local bridge unavailable." });
+      });
+    return () => { active = false; };
+  }, []);
+
+  const refreshNode = async () => {
+    setBridgeBusy(true);
+    try {
+      const health = await fetchBridgeHealth();
+      setBridgeHealth(health);
+    } catch (error) {
+      setBridgeHealth({ connected: false, node: null, message: error instanceof Error ? error.message : "Bridge unavailable." });
+    } finally {
+      setBridgeBusy(false);
+    }
   };
 
   const go = (target: Page) => {
@@ -104,6 +133,82 @@ function App() {
       setNotice("Draft prepared locally. No opening has been reconstructed or verified.");
     } catch {
       setNotice("The local draft could not be prepared. Check the input and try again.");
+    }
+  };
+
+  const searchOnNode = async () => {
+    const nextErrors = [...validateTimelockedVaultInput(params)];
+    const unlockEnd = unlockHeightTo.trim() || unlockHeight;
+    const feeEnd = maxFeeTo.trim() || maxFee;
+    const decimal = /^(0|[1-9][0-9]*)$/;
+    if (!/^o1[0-9a-z]{20,100}$/.test(targetAddress.trim())) nextErrors.push("Enter the target contract address.");
+    for (const [label, value] of [["Unlock height end", unlockEnd], ["Maximum fee end", feeEnd]]) {
+      if (!decimal.test(value) || BigInt(value) > ((1n << 64n) - 1n)) nextErrors.push(`${label} must be a canonical u64 decimal string.`);
+    }
+    if (decimal.test(unlockHeight) && decimal.test(unlockEnd) && decimal.test(maxFee) && decimal.test(feeEnd)) {
+      if (BigInt(unlockEnd) < BigInt(unlockHeight)) nextErrors.push("Unlock height end must not be lower than its start.");
+      if (BigInt(feeEnd) < BigInt(maxFee)) nextErrors.push("Maximum fee end must not be lower than its start.");
+      if (BigInt(unlockEnd) >= BigInt(unlockHeight) && BigInt(feeEnd) >= BigInt(maxFee)) {
+        const count = (BigInt(unlockEnd) - BigInt(unlockHeight) + 1n) * (BigInt(feeEnd) - BigInt(maxFee) + 1n);
+        if (count > 128n) nextErrors.push("This search exceeds 128 candidates. Narrow the ranges.");
+      }
+    }
+    setErrors(nextErrors);
+    setSearchResult(null);
+    setInstanceResult(null);
+    setInstanceError("");
+    if (nextErrors.length) return;
+    if (!bridgeConnected) {
+      setNotice("The local bridge and Parano1d node are not connected. Start the bridge beside your node, then refresh status.");
+      return;
+    }
+    setBridgeBusy(true);
+    try {
+      const result = await searchVaultCandidates({
+        owner: owner.trim(),
+        targetAddress: targetAddress.trim(),
+        unlockHeight: { from: unlockHeight, to: unlockEnd, step: "1" },
+        maxFee: { from: maxFee, to: feeEnd, step: "1" },
+        limit: 128,
+      });
+      setSearchResult(result);
+      addEvent({
+        title: result.matches.length ? "Constructor address match found" : "Bounded search completed",
+        detail: `timelocked_vault · ${result.checkedCandidates} candidates checked`,
+        kind: "check",
+      });
+      if (result.matches[0]) {
+        setOpeningHex(result.matches[0].opening_hex);
+        setNotice("The official node constructor found an address match. Query live instances separately.");
+      } else {
+        setNotice(result.note);
+      }
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "The node search failed.");
+    } finally {
+      setBridgeBusy(false);
+      void refreshNode();
+    }
+  };
+
+  const inspectInstances = async () => {
+    const match = searchResult?.matches[0];
+    if (!match) return;
+    setBridgeBusy(true);
+    setInstanceError("");
+    try {
+      const result = await fetchObjectInstances(match.opening_hex, 0, 64);
+      setInstanceResult(result);
+      addEvent({
+        title: "Live contract instances queried",
+        detail: `State height ${String(result.height)} · ${result.slots.length} slots returned`,
+        kind: "check",
+      });
+    } catch (error) {
+      setInstanceError(error instanceof Error ? error.message : "Instance query failed.");
+    } finally {
+      setBridgeBusy(false);
+      void refreshNode();
     }
   };
 
@@ -355,6 +460,7 @@ function App() {
   );
 }
 
+function formatDecimal(value: string): string { try { return BigInt(value).toLocaleString(); } catch { return value; } }
 function Metric({ icon: Icon, label, value, note, tone }: { icon: typeof LayoutDashboard; label: string; value: string; note: string; tone: string }) {
   return <div className="metric-card"><div className={`metric-icon ${tone}`}><Icon size={17} /></div><span className="metric-label">{label}</span><strong className="metric-value">{value}</strong><span className="metric-note">{note}</span></div>;
 }
@@ -364,7 +470,7 @@ function WorkflowStep({ number, title, desc, icon: Icon, last = false }: { numbe
 function StatusLine({ label, value, good = false }: { label: string; value: string; good?: boolean }) {
   return <div className="status-line"><span>{label}</span><strong className={good ? "good-text" : ""}>{good && <Check size={13} />}{value}</strong></div>;
 }
-function PageIntro({ kicker, title, desc }: { kicker: string; title: React.ReactNode; desc: string }) {
+function PageIntro({ kicker, title, desc }: { kicker: string; title: ReactNode; desc: string }) {
   return <div className="page-intro"><div className="eyebrow"><span className="eyebrow-line" /> {kicker}</div><h1>{title}</h1><p>{desc}</p></div>;
 }
 function ProofStage({ icon: Icon, title, desc, state, last = false }: { icon: typeof Check; title: string; desc: string; state: "complete" | "waiting" | "blocked"; last?: boolean }) {
