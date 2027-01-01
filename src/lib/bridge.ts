@@ -6,6 +6,8 @@ export interface BridgeHealth {
     protocolTipHeight: string;
     chainHeight: string;
     tipHash: string | null;
+    synced: boolean;
+    syncStage: "headers" | "state" | "tip" | "unknown";
   } | null;
   checkedAt?: string;
   message?: string;
