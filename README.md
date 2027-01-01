@@ -58,12 +58,20 @@ Relatch has two deliberately separate parts:
 - The React frontend can be published as a static Cloudflare Pages site.
 - The Parano1d JSON-RPC bridge must remain on the user's own computer and binds only to `127.0.0.1:8787`. It connects to the local node at `127.0.0.1:9601`. Do not deploy the bridge or expose the node RPC publicly.
 
-For Cloudflare Pages, authenticate Wrangler with your Cloudflare account, then build and deploy:
+For the most reliable first deployment, connect the public GitHub repository to Cloudflare Pages in the Cloudflare dashboard and set:
+
+- Build command: `npm run build`
+- Build output directory: `dist`
+- Build environment variable: `VITE_RELATCH_BRIDGE_URL=http://127.0.0.1:8787`
+
+Alternatively, authenticate Wrangler with your Cloudflare account and run:
 
 ```powershell
 $env:VITE_RELATCH_BRIDGE_URL = "http://127.0.0.1:8787"
 npm run deploy:pages
 ```
+
+Wrangler's current native Windows support requires Windows 11. If this laptop is on Windows 10, use the Cloudflare dashboard/GitHub integration or deploy from a Linux GitHub Actions runner instead.
 
 After the first Pages deployment, copy its exact HTTPS origin (for example, `https://relatch.pages.dev`). On the computer running the local bridge, set that origin in the private environment before starting the bridge:
 
