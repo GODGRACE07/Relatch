@@ -207,6 +207,40 @@ export function createBridgeServer({
     }
   }
 
+  async function verifyCallReceiptOnCurrentChain(receiptHex) {
+    await requireSyncedNode();
+    const tip = await rpcCall("paranoid_getChainInfo", []);
+    const anchorHeight = parseU64(String(tip?.height), "chain height");
+    const anchorHash = tip?.best_hash;
+    if (typeof anchorHash !== "string" || !anchorHash) {
+      throw new Error("The node did not return a canonical chain tip hash.");
+    }
+
+    const receipt = await rpcCall("paranoid_verifyObjectReceipt", [receiptHex]);
+    if (receipt?.valid !== true) throw new Error("The contract-call receipt did not verify.");
+
+    const receiptHeight = parseU64(String(receipt.height), "receipt height");
+    if (receiptHeight > anchorHeight) {
+      throw new Error("The receipt height is above the anchored chain tip.");
+    }
+
+    const [receiptBlockHash, anchorBlockHash] = await Promise.all([
+      rpcCall("paranoid_getBlockHash", [new LosslessNumber(receiptHeight.toString())]),
+      rpcCall("paranoid_getBlockHash", [new LosslessNumber(anchorHeight.toString())]),
+    ]);
+    if (!receiptBlockHash || anchorBlockHash !== anchorHash) {
+      throw new Error("The chain changed while checking this receipt. Open the file again.");
+    }
+
+    return {
+      ...receipt,
+      canonical: true,
+      block_hash: receiptBlockHash,
+      verified_tip_height: anchorHeight.toString(),
+      verified_tip_hash: anchorHash,
+    };
+  }
+
   async function inspectSharedContract(value) {
     const file = validateSharedContractFile(value);
     const info = await rpcCall("paranoid_createObject", [{
@@ -218,9 +252,7 @@ export function createBridgeServer({
     }
     let receipt = null;
     if (file.proof?.kind === "call") {
-      await requireSyncedNode();
-      receipt = await rpcCall("paranoid_verifyObjectReceipt", [file.proof.receipt_hex]);
-      if (receipt?.valid !== true) throw new Error("The attached contract-call receipt did not verify.");
+      receipt = await verifyCallReceiptOnCurrentChain(file.proof.receipt_hex);
       const bindsOriginal = receipt.original?.opening_hex?.toLowerCase() === file.opening_hex;
       const bindsSuccessor = receipt.successor?.opening_hex?.toLowerCase() === file.opening_hex;
       if (!bindsOriginal && !bindsSuccessor) {
@@ -416,7 +448,7 @@ export function createBridgeServer({
         await requireSyncedNode();
         const input = await readJson(request, MAX_RECEIPT_HEX + 1024);
         const receiptHex = assertHex(input.receiptHex, "receiptHex", null, MAX_RECEIPT_HEX);
-        const result = await rpcCall("paranoid_verifyObjectReceipt", [receiptHex]);
+        const result = await verifyCallReceiptOnCurrentChain(receiptHex);
         return sendJson(response, 200, { ...result, verifiedAt: new Date().toISOString() }, origin);
       }
 
