@@ -12,6 +12,18 @@ Relatch can expose its shared, read-only judge workflow without exposing the Par
 
 The public gateway forwards only an explicit allowlist of stateless constructor, current-chain read, opening-validation, and receipt-verification routes. It has global request limits (120 requests/minute), recovery-search limits (12 searches/minute), a one-search concurrency limit, and an eight-request concurrency limit.
 
+## Create the Render site from this repository
+
+The repository includes a root-level `render.yaml` Blueprint for the frontend. In the Render Dashboard:
+
+1. Choose **New > Blueprint** and connect `https://github.com/GODGRACE07/Relatch` on branch `main`.
+2. Review the proposed `relatch` Static Site. The Blueprint uses `npm ci && npm run build`, publishes `dist`, enables automatic deploys and pull-request previews, and rewrites client-side routes to `/index.html`.
+3. Approve **Deploy Blueprint**. Render will build and publish the frontend and provide its `onrender.com` URL.
+4. Once the Tailscale Funnel URL exists, open the Static Site's **Environment** settings and add `VITE_RELATCH_BRIDGE_URL` with the exact public HTTPS gateway URL. This is a build-time Vite variable, so save it and trigger a new deploy.
+5. Verify the gateway separately at `https://<actual-funnel-hostname>/api/health`, then verify the Render site from a second device.
+
+The Blueprint intentionally does not invent or hardcode a gateway hostname. Until `VITE_RELATCH_BRIDGE_URL` is set to the live Funnel URL and the frontend is rebuilt, the site can load but live node-backed features will not connect. The Render Static Site hosts only the frontend; it does not host the Parano1d node or public API gateway.
+
 ## Start the public API on Windows
 
 Requirements: a synchronized Parano1d node, Node.js 20+, and the Tailscale client signed into a Personal tailnet where Funnel is enabled.
