@@ -97,6 +97,8 @@ A hosted deployment must run `bridge/public-server.mjs` beside a synchronized no
 
 The public endpoint URL can then be set as the Pages build variable `VITE_RELATCH_BRIDGE_URL`, which becomes the default connection. The runtime Connection Manager still lets visitors switch to their own node endpoint.
 
+For a private remote operator endpoint, set `RELATCH_PUBLIC_API_TOKEN` only in the API server environment. Use a random value of at least 32 characters. In Relatch Settings, paste it into the optional Operator Access Token field. The browser sends it only as an Authorization header to the selected HTTPS origin and stores it in the current tab's session storage. Do not publish this token or put it in any `VITE_` variable. Leave the server token unset for an intentionally public judge endpoint; apply host-level protections, usage limits and monitoring as appropriate.
+
 ## Hosting and the $0 constraint
 
 Cloudflare Pages is suitable for the static frontend. It does not run a persistent Parano1d node.
