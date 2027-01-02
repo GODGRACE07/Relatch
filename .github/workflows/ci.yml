@@ -18,6 +18,8 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v7
+      - name: Validate Linux public-host preflight script
+        run: bash -n scripts/preflight-public-host.sh
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:

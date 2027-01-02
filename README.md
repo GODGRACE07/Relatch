@@ -77,3 +77,6 @@ npm run start
 ```
 
 Then open `http://127.0.0.1:5173`. See [docs/security.md](docs/security.md), [docs/parano1d-integration.md](docs/parano1d-integration.md), and [docs/live-node-verification.md](docs/live-node-verification.md) for protocol and verification details.
+
+
+For a qualified, independently hosted public Parano1d node and restricted Relatch API, see [the public-node deployment guide](docs/public-node-deployment.md). This deployment is separate from Cloudflare Pages and must pass the host preflight and live synchronization checks before being advertised as public.
