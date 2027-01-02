@@ -10,6 +10,21 @@ Relatch's website is a static React application. Live contract recovery, node-ba
 - A remote node can be used only through an HTTPS Relatch API endpoint protected by its operator.
 - **An independent public shared-node endpoint has not yet been deployed.** Until one exists, a visitor without a node cannot run live node-backed workflows merely by opening the website. Do not imply that the public shared experience is ready.
 
+## Deploy the static frontend to Cloudflare Pages
+
+The repository is configured as a static Vite site. In Cloudflare Dashboard:
+
+1. Open **Workers & Pages**, choose **Create application**, then select **Pages** / **Import an existing Git repository**.
+2. Connect GitHub and select `GODGRACE07/Relatch`.
+3. Set production branch to `main`.
+4. Set the root directory to `/`.
+5. Set build command to `npm install && npm run build`.
+6. Set build output directory to `dist`.
+7. Leave `VITE_RELATCH_BRIDGE_URL` unset until an independently hosted public Relatch API is available. The runtime Connection Manager will let each visitor choose a local Companion or a trusted HTTPS Relatch API in Settings.
+8. Deploy. Cloudflare Pages will provide the public `pages.dev` URL and automatically deploy later pushes to `main`.
+
+The static site uses Cloudflare Pages Free static asset hosting. Do not add Pages Functions or Workers for the Parano1d node: the full node needs persistent native compute and storage, which Pages does not provide.
+
 ## Local Companion: use your own node
 
 Requirements: Parano1d Core v2.1+ (ABI 3), Node.js 20+, the Relatch repository and a synchronized local node.
