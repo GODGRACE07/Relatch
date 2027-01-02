@@ -1,0 +1,80 @@
+# Public judge access
+
+Relatch can expose its shared, read-only judge workflow without exposing the Parano1d node RPC. This zero-cost setup is intended for a hackathon demonstration, not as an always-on production service.
+
+## Architecture
+
+- Render Static Site serves the React frontend.
+- The user's synchronized Parano1d node remains on `127.0.0.1:9601`.
+- `npm run public:api` starts the existing private bridge on `127.0.0.1:8787` and a separate public API gateway on `127.0.0.1:8790`.
+- Tailscale Funnel exposes only port `8790) over HTTPS. It does not expose the node RPC or private bridge.
+- The Render frontend calls the HTTPS Funnel URL using `VITE_RELATCH_BRIDGE_URL`.
+
+The public gateway forwards only an explicit allowlist of stateless constructor, current-chain read, opening-validation, and receipt-verification routes. It has global request limits (120 requests/minute), recovery-search limits (12 searches/minute), a one-search concurrency limit, and an eight-request concurrency limit.
+
+## Start the public API on Windows
+
+Requirements: a synchronized Parano1d node, Node.js 20+, and the Tailscale client signed into a Personal tailnet where Funnel is enabled.
+
+In PowerShell from the Relatch repository:
+
+```powershell
+npm install
+$env:PARANO1D_RPC_URL = "http://127.0.0.1:9601"
+npm run public:api
+```
+
+Keep that terminal open. It starts both the private bridge and the public API gateway. The service binds to loopback only.
+
+In a second PowerShell terminal:
+
+```powershell
+tailscale funnel 8790
+```
+
+Complete any approval step shown by Tailscale. Copy the HTTPS URL printed by Funnel, such as `https://relatch-api.example-tailnet.ts.net`. The actual hostname is assigned by the user's tailnet and must not be guessed.
+
+## Connect the Render frontend
+
+In Render, open the Relatch Static Site's Environment settings and set:
+
+```text
+VITE_RELATCH_BRIDGE_URL=https://<actual-funnel-hostname>
+```
+
+Trigger a new deploy after changing the environment variable. Open the Render site and confirm the node status reads connected, ABI 3, MAINNET (or the actual configured network), and synced.
+
+The judge opens only the Render website. Judges do not need a Tailscale account or a local Parano1d installation to use the public API routes.
+
+## Public and local-only capabilities
+
+Public API routes:
+
+- Node/protocol health.
+- Bounded recovery for all six official ABI 3 templates.
+- Current State instance lookup and individual slot status.
+- Opening validation and contract-call/payment receipt verification.
+- Shared contract file preview.
+
+Local-wallet routes intentionally remain private:
+
+- Restore of an opening already retained in a local wallet.
+- Locally retained State and activity journals.
+- Importing a shared contract into a local wallet.
+
+Those operations are personal to a user's node wallet. They are not proxied to the shared service's wallet and the public gateway does not offer spending, funding, contract-call, transaction submission, arbitrary RPC, or node administration methods.
+
+## Important operating limits
+
+- The laptop hosting the node, bridge, gateway and Funnel must remain powered, connected to the internet, and running the synced node and both processes. If it sleeps, disconnects, or shuts down, public live functions become unavailable.
+- Tailscale Funnel is a free public HTTPS tunnel, but it is documented as beta and has non-configurable bandwidth limits. The gateway also enforces shared quotas, so heavy public use can receive HTTP 429 responses.
+- This does not provide a 24/7 hosted node or a production availability guarantee. A permanently available service needs a continuously running node host with sufficient CPU, memory and persistent storage.
+- Never run `tailscale funnel 8787`, `tailscale funnel 9601`, or expose those ports through a router, reverse proxy, or public firewall. Only expose the gateway port `8790`.
+- Never add wallet secrets, seed phrases, private keys, or operator credentials to Render environment variables or browser configuration.
+
+## Verify the setup
+
+1. Open the Funnel URL with `/api/health` appended. Confirm the JSON reports `connected: true`, ABI version 3, and `synced: true`.
+2. Open the Render site in a private/incognito browser or on another device and confirm it reaches the same live API.
+3. Test one bounded search against a deliberately unfunded test contract before allowing judges to use the live node.
+4. Confirm attempts to call `/api/carry/import`, `/api/object/activity`, or arbitrary RPC paths return 404.
