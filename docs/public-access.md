@@ -7,7 +7,7 @@ Relatch can expose its shared, read-only judge workflow without exposing the Par
 - Render Static Site serves the React frontend.
 - The user's synchronized Parano1d node remains on `127.0.0.1:9601`.
 - `npm run public:api` starts the existing private bridge on `127.0.0.1:8787` and a separate public API gateway on `127.0.0.1:8790`.
-- Tailscale Funnel exposes only port `8790) over HTTPS. It does not expose the node RPC or private bridge.
+- Tailscale Funnel listens publicly on HTTPS port `443` and forwards to `http://127.0.0.1:8790`. The gateway remains loopback-only; the node RPC and private bridge are not exposed.
 - The Render frontend calls the HTTPS Funnel URL using `VITE_RELATCH_BRIDGE_URL`.
 
 The public gateway forwards only an explicit allowlist of stateless constructor, current-chain read, opening-validation, and receipt-verification routes. It has global request limits (120 requests/minute), recovery-search limits (12 searches/minute), a one-search concurrency limit, and an eight-request concurrency limit.
