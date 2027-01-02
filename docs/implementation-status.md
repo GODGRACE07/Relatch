@@ -19,8 +19,11 @@ This document separates implemented source, automated test evidence, and tests t
 | Shared-file v1 export, preview and watch-only import | Implemented; live preview/import passed | The user confirmed that the official F7 GUI accepted the exported v1 file and listed it under MY CONTRACTS on 2027-01-01. This remains user-confirmed evidence. |
 | Shared-file attached contract-call receipt | Implemented in source | Receipt must verify and bind the exact original or successor opening. A positive attached-call-receipt fixture remains pending. |
 | Shared-file funding receipt attachment | Not supported | Ordinary funding receipts are verified through the separate payment-receipt workflow. The shared file currently accepts contract-call receipts only. |
-| Local RPC bridge security | Implemented in source | Node RPC is loopback-only; bridge host binding and allowed origins are constrained; request bodies, methods, ranges and receipt sizes are bounded. Private-network CORS preflight support is covered by the passing CI run #166. |
-| Cloudflare Pages frontend configuration | Implemented, not deployed | Static frontend build and Wrangler Pages configuration are present. The local bridge and Parano1d node remain on the user's computer and are never deployed. Hosted-to-loopback browser permission behavior still needs a real browser test. |
+| Local RPC bridge security | Implemented in source | Node RPC is loopback-only; bridge host binding and allowed origins are constrained; request bodies, methods, ranges and receipt sizes are bounded. Private-network CORS preflight support is covered by CI. |
+| Restricted public API gateway | Implemented and unit-tested | `bridge/public-server.mjs` exposes only an allowlist for bounded recovery, current State/slot reads, opening and receipt verification, and shared-file preview. It has global request/concurrency limits and forwards only to the private loopback bridge. It does not expose wallet imports, journals, funding, spending, contract calls, arbitrary RPC or node administration. |
+| Public judge UI mode | Implemented in source | The frontend detects a non-loopback HTTPS API, labels the shared node correctly, and disables private-wallet restore/import and local wallet journals instead of presenting them as shared features. |
+| Render frontend configuration | Ready to configure, not deployed | The Vite app can be built as a free Render Static Site with `dist` output. No Render service or public website has been created yet. |
+| Tailscale Funnel public API route | Launcher and instructions implemented; not activated | The Windows PowerShell launcher starts the private bridge and public gateway, checks for a synced ABI 3 node, then exposes only the API gateway over Funnel HTTPS. Funnel and Render still require the user's account/device setup and a real external browser test. The node computer must remain powered on and online. |
 
 ## What Relatch currently does
 
@@ -40,7 +43,7 @@ The live-node integration harness has since been extended to test all six templa
 
 ## Latest automated verification
 
-GitHub Actions run #166 passed for commit 68a3035f2dad42a5f7a8e8b20d1f0b5b24ae8f91. The run completed the production dependency audit, TypeScript check, 7 application tests, 9 bridge tests, production build, source and deploy-ready ZIP packaging, and Windows PowerShell 5.1 helper parsing. The deploy bundle includes the production dist output configured to call the local loopback bridge.
+GitHub Actions run #188 passed for commit 48918bf52c4db6c36ca3590ef5838afe6b577825. It completed the production dependency audit, TypeScript check, application and bridge unit tests (including the new public gateway tests), production build, source and deploy-ready ZIP packaging, and Windows PowerShell 5.1 helper parsing. The public-mode frontend and one-command launcher were typechecked/built and parsed. The later Tailscale public-port correction and documentation updates are subsequent commits and must pass their own CI run before release.
 
 ## Remaining release checks
 
