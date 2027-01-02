@@ -16,7 +16,15 @@ The public gateway forwards only an explicit allowlist of stateless constructor,
 
 Requirements: a synchronized Parano1d node, Node.js 20+, and the Tailscale client signed into a Personal tailnet where Funnel is enabled.
 
-In PowerShell from the Relatch repository:
+In PowerShell from the Relatch repository, the one-command launcher is:
+
+```powershell
+.\scripts\start-public-demo.ps1
+```
+
+It checks that Node.js and the Tailscale CLI are installed, starts the private bridge and restricted gateway, confirms that the local node reports synced, then starts Tailscale Funnel. It prints the public HTTPS URL. Press Ctrl+C to stop the tunnel and the gateway. The Parano1d node itself is not stopped.
+
+For manual startup, use:
 
 ```powershell
 npm install
