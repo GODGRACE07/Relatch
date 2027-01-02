@@ -92,9 +92,10 @@ try {
     }
 
     Write-Host "Relatch is connected to a synchronized Parano1d node."
-    Write-Host "Starting Tailscale Funnel. Copy the exact HTTPS URL shown below for the Render VITE_RELATCH_BRIDGE_URL setting."
-    Write-Host "Only gateway port 8790 is exposed. The node RPC (9601) and private bridge (8787) remain private."
-    & $tailscale.Source funnel 8790
+    Write-Host "Starting Tailscale Funnel on public HTTPS port 443, forwarding to the private loopback gateway at 127.0.0.1:8790."
+    Write-Host "Copy the exact HTTPS URL shown below for the Render VITE_RELATCH_BRIDGE_URL setting."
+    Write-Host "Only the gateway at 127.0.0.1:8790 is exposed. The node RPC (9601) and private bridge (8787) remain private."
+    & $tailscale.Source funnel --https=443 http://127.0.0.1:8790
     if ($LASTEXITCODE -ne 0) {
         throw "Tailscale Funnel exited with code $LASTEXITCODE."
     }
