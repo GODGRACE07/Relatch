@@ -4,7 +4,7 @@ import TemplateRecoveryPanel from "./components/TemplateRecoveryPanel";
 import NodeRecordsPanel from "./components/NodeRecordsPanel";
 import { fetchBridgeHealth, fetchObjectInstances, searchVaultCandidates, verifyObjectReceipt, verifyOpeningWithNode, type BridgeHealth, type VaultSearchResult, type OpeningVerification,
   type Parano1dSharedContractFile, type SharedContractPreview, type SharedContractImportResult,
-  inspectSharedContractFile, importSharedContractFile, restoreOpening, verifyPaymentReceipt, searchRefundablePaymentCandidates } from "./lib/bridge";
+  inspectSharedContractFile, importSharedContractFile, restoreOpening, verifyPaymentReceipt, searchRefundablePaymentCandidates, IS_PUBLIC_BRIDGE_MODE } from "./lib/bridge";
 import {
   Activity,
   ArrowDownToLine,
@@ -508,6 +508,10 @@ function App() {
       setRestoreError("Enter a public Parano1d contract address.");
       return;
     }
+    if (IS_PUBLIC_BRIDGE_MODE) {
+      setRestoreError("This shared judge service can verify public contract terms, but it cannot access a visitor's private local wallet. Run Relatch locally with your own node to restore wallet-retained openings.");
+      return;
+    }
     if (!bridgeConnected) {
       setRestoreError("Connect the local node before restoring its retained opening.");
       return;
@@ -655,6 +659,10 @@ function App() {
 
   const importSharedContract = async () => {
     if (!sharedFile || !sharedPreview) return;
+    if (IS_PUBLIC_BRIDGE_MODE) {
+      setSharedError("The public judge service can preview shared files but cannot import them into a visitor's private wallet. Use Relatch locally with your own node for wallet import.");
+      return;
+    }
     if (!bridgeConnected) {
       setSharedError("Connect the local Parano1d bridge before importing a shared contract.");
       return;
@@ -870,10 +878,10 @@ function App() {
           <section className="page-content">
             <PageIntro kicker="VERIFICATION WORKSPACE" title={<>Evidence before<br /><em>confidence.</em></>} desc="A valid byte string, a matching commitment, a funded contract instance, and a verified receipt are different things." />
             <div className="panel receipt-verify-panel">
-              <div className="panel-head"><div><span className="section-kicker">LOCAL WALLET RESTORE</span><h3>Restore retained contract terms</h3></div><span className="mini-tag">READ ONLY</span></div>
-              <p className="result-note">Restore an opening previously retained by this local Parano1d wallet. A contract address alone cannot reveal an arbitrary unknown opening.</p>
+              <div className="panel-head"><div><span className="section-kicker">{IS_PUBLIC_BRIDGE_MODE ? "LOCAL-ONLY CAPABILITY" : "LOCAL WALLET RESTORE"}</span><h3>Restore retained contract terms</h3></div><span className="mini-tag">READ ONLY</span></div>
+              <p className="result-note">{IS_PUBLIC_BRIDGE_MODE ? "This operation reads records from a specific user's private node wallet and is intentionally unavailable through the shared judge service. Other public verification and live State tools remain available." : "Restore an opening previously retained by this local Parano1d wallet. A contract address alone cannot reveal an arbitrary unknown opening."}</p>
               <label className="field-block"><span>Public contract address</span><input value={restoreAddress} onChange={(e) => { setRestoreAddress(e.target.value); setRestoreError(""); }} placeholder="o1…" spellCheck={false} /></label>
-              <div className="form-footer"><span>Local wallet records only · no secrets</span><button className="btn-primary" onClick={restoreFromLocalWallet} disabled={restoreBusy || !bridgeConnected}>{restoreBusy ? "Restoring…" : "Restore opening"} <ArrowRight size={15} /></button></div>
+              <div className="form-footer"><span>Local wallet records only · no secrets</span><button className="btn-primary" onClick={restoreFromLocalWallet} disabled={restoreBusy || !bridgeConnected || IS_PUBLIC_BRIDGE_MODE}>{IS_PUBLIC_BRIDGE_MODE ? "Available in local mode" : restoreBusy ? "Restoring…" : "Restore opening"} <ArrowRight size={15} /></button></div>
               {restoreError && <div className={restoreError.startsWith("Opening restored") ? "validation-result valid" : "error-box"}>{restoreError}</div>}
             </div>
             <div className="panel receipt-verify-panel">
@@ -943,13 +951,13 @@ function App() {
                 <div className="carry-icon blue"><Upload size={21} /></div>
                 <span className="section-kicker">RECEIVE A CONTRACT</span>
                 <h3>Preview shared file</h3>
-                <p>Select a Parano1d v1 JSON file. Relatch validates its opening with the local node before offering to add it to the watched contract library.</p>
+                <p>{IS_PUBLIC_BRIDGE_MODE ? "Select a Parano1d v1 JSON file. The shared judge service can verify its opening and attached receipt, but adding it to a wallet requires that wallet's local node." : "Select a Parano1d v1 JSON file. Relatch validates its opening with the local node before offering to add it to the watched contract library."}</p>
                 <label className="file-picker-btn"><Upload size={15} /> Choose contract JSON<input type="file" accept=".json,application/json" onChange={selectSharedContractFile} /></label>
                 {sharedFileName && <div className="selected-file"><FileCheck2 size={14} />{sharedFileName}</div>}
-                <div className="carry-meta"><span>Local node</span><strong className={bridgeConnected ? "good-value" : "muted-value"}>{bridgeConnected ? "Connected" : "Not connected"}</strong></div>
+                <div className="carry-meta"><span>{IS_PUBLIC_BRIDGE_MODE ? "Shared node" : "Local node"}</span><strong className={bridgeConnected ? "good-value" : "muted-value"}>{bridgeConnected ? "Connected" : "Not connected"}</strong></div>
                 <button className="btn-secondary full" disabled={!sharedFile || sharedBusy || !bridgeConnected} onClick={previewSharedContract}>{sharedBusy ? "Checking…" : "Preview shared contract"} <ArrowRight size={15} /></button>
                 {sharedPreview && <div className="shared-preview"><span>PREVIEW ACCEPTED</span><strong>{sharedPreview.name || "Unnamed contract"}</strong><code>{sharedPreview.address}</code><small>ABI {sharedPreview.abiVersion ?? "unknown"} · {sharedPreview.hasCallReceipt ? "Verified call receipt included" : "Public terms only"}</small></div>}
-                {sharedPreview && <button className="btn-primary full" disabled={sharedBusy || Boolean(sharedImportResult)} onClick={importSharedContract}>{sharedBusy ? "Importing…" : sharedImportResult ? "Added to local node" : "Add to local contract library"} <ArrowRight size={15} /></button>}
+                {sharedPreview && (IS_PUBLIC_BRIDGE_MODE ? <div className="warning-note">Preview is complete. Local wallet import is available when you run Relatch with your own Parano1d node.</div> : <button className="btn-primary full" disabled={sharedBusy || Boolean(sharedImportResult)} onClick={importSharedContract}>{sharedBusy ? "Importing…" : sharedImportResult ? "Added to local node" : "Add to local contract library"} <ArrowRight size={15} /></button>)}
                 {sharedImportResult && <div className="validation-result valid"><Check size={15} /> Public terms saved to the local node. No spending authority was created.</div>}
                 {sharedError && <div className="error-box"><div><CircleAlert size={14} />{sharedError}</div></div>}
               </div>
