@@ -42,6 +42,15 @@ export interface VaultSearchResult {
 
 const BRIDGE_BASE = (import.meta.env.VITE_RELATCH_BRIDGE_URL ?? "").replace(/\/+$/, "");
 
+export const IS_PUBLIC_BRIDGE_MODE = (() => {
+  try {
+    const url = new URL(BRIDGE_BASE);
+    return url.protocol === "https:" && !new Set(["localhost", "127.0.0.1", "[::1]"]).has(url.hostname);
+  } catch {
+    return false;
+  }
+})();
+
 async function requestJson<T>(path: string, init?: RequestInit, timeoutMs = 15_000): Promise<T> {
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
