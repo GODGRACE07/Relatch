@@ -3,7 +3,6 @@ import { Check, Globe2, Laptop, Link2, RefreshCw, ShieldCheck, Wifi } from "luci
 import {
   fetchBridgeHealthAt,
   getBridgeBaseUrl,
-  getDefaultBridgeBaseUrl,
   normalizeBridgeBaseUrl,
   resetBridgeBaseUrl,
   saveBridgeBaseUrl,
@@ -73,7 +72,7 @@ export default function ConnectionManager({ onConnected }: Props) {
       </div>
       <div className="connection-manager-intro">
         <div className="connection-manager-icon"><Wifi size={19} /></div>
-        <div><strong>Use a node you trust</strong><p>Choose a local Companion on this device or an HTTPS Relatch endpoint operated by you or a trusted community provider. Your choice is saved in this browser only.</p></div>
+        <div><strong>Use a node you trust</strong><p>Choose a local Companion on this device or an HTTPS Relatch endpoint operated by you or a trusted community provider. Your choice is saved in this browser only.</p><small className="connection-endpoint-kind">{isRemote ? "REMOTE HTTPS ENDPOINT" : "LOCAL / LOOPBACK ENDPOINT"}</small></div>
       </div>
       <label className="field-block connection-endpoint-field">
         <span>RELATCH API ENDPOINT</span>
