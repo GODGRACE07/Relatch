@@ -37,10 +37,10 @@ Keep that terminal open. It starts both the private bridge and the public API ga
 In a second PowerShell terminal:
 
 ```powershell
-tailscale funnel 8790
+tailscale funnel --https=443 http://127.0.0.1:8790
 ```
 
-Complete any approval step shown by Tailscale. Copy the HTTPS URL printed by Funnel, such as `https://relatch-api.example-tailnet.ts.net`. The actual hostname is assigned by the user's tailnet and must not be guessed.
+Complete any approval step shown by Tailscale. Funnel's public listener must use HTTPS port `443`, `8443`, or `10000`; this setup uses `443` and forwards privately to the gateway on `8790`. Copy the HTTPS URL printed by Funnel, such as `https://relatch-api.example-tailnet.ts.net`. The actual hostname is assigned by the user's tailnet and must not be guessed.
 
 ## Connect the Render frontend
 
@@ -77,7 +77,7 @@ Those operations are personal to a user's node wallet. They are not proxied to t
 - The laptop hosting the node, bridge, gateway and Funnel must remain powered, connected to the internet, and running the synced node and both processes. If it sleeps, disconnects, or shuts down, public live functions become unavailable.
 - Tailscale Funnel is a free public HTTPS tunnel, but it is documented as beta and has non-configurable bandwidth limits. The gateway also enforces shared quotas, so heavy public use can receive HTTP 429 responses.
 - This does not provide a 24/7 hosted node or a production availability guarantee. A permanently available service needs a continuously running node host with sufficient CPU, memory and persistent storage.
-- Never run `tailscale funnel 8787`, `tailscale funnel 9601`, or expose those ports through a router, reverse proxy, or public firewall. Only expose the gateway port `8790`.
+- Never expose ports `8787` or `9601` through Tailscale Funnel, a reverse proxy, router port-forward, or firewall. Tailscale's public HTTPS listener is `443`; it forwards to the loopback gateway at `8790`.
 - Never add wallet secrets, seed phrases, private keys, or operator credentials to Render environment variables or browser configuration.
 
 ## Verify the setup
