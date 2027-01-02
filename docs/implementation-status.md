@@ -47,8 +47,12 @@ GitHub Actions run #193 passed for commit 3533afa9a535bd66a5bbfce5a30036e92fb5e8
 
 ## Remaining release checks
 
-1. Keep CI green for any subsequent code changes.
-2. Run the extended npm run integration:node once against the synchronized local node. This tests the new constructor and local-journal paths without funding or spending.
-3. Complete real browser visual QA on desktop and mobile.
-4. If using Cloudflare Pages, deploy the static frontend and test whether the browser permits the hosted origin to reach the local loopback bridge. The fully local npm run start workflow remains the reference path.
-5. A positive funded-instance and payment-receipt fixture would strengthen evidence, but it must use a deliberately funded test contract and must not risk the user's funds.
+1. Keep CI green for subsequent changes.
+2. Deploy the frontend as a free Render Static Site and set `VITE_RELATCH_BRIDGE_URL` to the actual Tailscale Funnel HTTPS URL.
+3. On the user's Windows PC, run `scripts/start-public-demo.ps1` with the Parano1d node online and synchronized. Confirm that only the gateway is public and ports 8787 and 9601 remain private.
+4. Open the Render site from a separate browser/device and test health, ABI 3 sync, each public recovery route, live State/slot query, opening verification, both receipt-verification paths, and shared-file preview. Do not call public deployment complete until this external test passes.
+5. Run the extended `npm run integration:node` against the synchronized local node. It tests all six official constructors, exact bounded reconstruction, slot status and local journals without funding or spending.
+6. Complete real desktop and mobile visual QA.
+7. A positive funded-instance and payment-receipt fixture remains desirable. Only create it with safe test funds; never risk the user's funds.
+8. Decide whether to package wallet-local restore, saved journals and wallet import as an optional downloadable companion. The shared judge API deliberately does not expose one user's private wallet data to every visitor.
+9. Complete the hackathon submission checklist: verify the registered primary track, public website, public source repository, participant/team X link, setup instructions, demo video (maximum three minutes), and disclosure of any pre-January 1 work.
