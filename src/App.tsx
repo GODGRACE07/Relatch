@@ -250,7 +250,7 @@ function App() {
     setInstanceError("");
     if (nextErrors.length) return;
     if (!bridgeConnected) {
-      setNotice("The local bridge and Parano1d node are not connected. Start the bridge beside your node, then refresh status.");
+      setNotice(IS_PUBLIC_BRIDGE_MODE ? "The shared judge API is unavailable. The node host must be online, synchronized and running the public gateway." : "The local bridge and Parano1d node are not connected. Start the bridge beside your node, then refresh status.");
       return;
     }
     setBridgeBusy(true);
@@ -736,10 +736,10 @@ function App() {
         <div className="connection-card">
           <div className="connection-title"><span className={bridgeConnected ? "online-dot" : "pulse-dot"} /> Node connection</div>
           <strong>{bridgeSynced ? "Node synced" : bridgeConnected ? "Node syncing" : "Not connected"}</strong>
-          <p>{bridgeConnected ? `ABI ${bridgeHealth?.node?.abiVersion ?? "—"} · ${bridgeHealth?.node?.syncStage ?? "unknown"}` : "Live network access needs the private local bridge."}</p>
+          <p>{bridgeConnected ? `ABI ${bridgeHealth?.node?.abiVersion ?? "—"} · ${bridgeHealth?.node?.syncStage ?? "unknown"}` : IS_PUBLIC_BRIDGE_MODE ? "The shared API gateway or its synchronized node is unavailable." : "Live network access needs the private local bridge."}</p>
           <button className="connection-link" onClick={refreshNode}>{bridgeBusy ? "Checking…" : "Refresh node status"} <RefreshCw size={13} /></button>
         </div>
-        <div className="sidebar-foot"><Shield size={14} /> Local-first by design <span>v0.1</span></div>
+        <div className="sidebar-foot"><Shield size={14} /> {IS_PUBLIC_BRIDGE_MODE ? "Shared judge access" : "Local-first by design"} <span>v0.1</span></div>
       </div>
     </aside>
   );
@@ -800,7 +800,7 @@ function App() {
 
         {page === "recover" && (
           <section className="page-content">
-            <PageIntro kicker="RECOVERY WORKSPACE" title={<>Reconstruct with<br /><em>known constraints.</em></>} desc="Enter the public parameters you already know and the target contract address. Relatch searches a bounded candidate set through the official local constructor." />
+            <PageIntro kicker="RECOVERY WORKSPACE" title={<>Reconstruct with<br /><em>known constraints.</em></>} desc={IS_PUBLIC_BRIDGE_MODE ? "Enter the public parameters you already know and the target contract address. Relatch searches a bounded candidate set through the shared synchronized Parano1d node." : "Enter the public parameters you already know and the target contract address. Relatch searches a bounded candidate set through the official local constructor."} />
             <div className="two-column recover-layout">
               <div className="panel form-panel">
                 <div className="panel-head"><div><span className="section-kicker">STEP 01 / PARAMETERS</span><h3>Contract details</h3></div><span className="mini-tag">LOCAL ONLY</span></div>
@@ -822,7 +822,7 @@ function App() {
                 <div className="form-footer"><span><Shield size={14} /> No secrets · maximum 128 candidates</span><div className="form-actions"><button className="btn-secondary" onClick={prepareCandidate}>Local draft</button><button className="btn-primary" onClick={searchOnNode} disabled={bridgeBusy || !bridgeConnected}>{bridgeBusy ? "Searching…" : "Search with node"} <ArrowRight size={15} /></button></div></div>
               </div>
               <div className="panel guide-panel">
-                <div className="guide-symbol"><Search size={21} /></div><span className="section-kicker">WHAT HAPPENS NEXT</span><h3>Bounded means<br />no blind guessing.</h3><p>Relatch uses only parameters you can support. When connected, the local node runs its official constructor for each bounded parameter combination and compares the derived address.</p>
+                <div className="guide-symbol"><Search size={21} /></div><span className="section-kicker">WHAT HAPPENS NEXT</span><h3>Bounded means<br />no blind guessing.</h3><p>Relatch uses only parameters you can support. When connected, {IS_PUBLIC_BRIDGE_MODE ? "the shared synchronized node" : "your local node"} runs the official constructor for each bounded parameter combination and compares the derived address.</p>
                 <div className="guide-list"><div><span>01</span> Validate known public values</div><div><span>02</span> Prepare a traceable local draft</div><div><span>03</span> Connect the official protocol engine</div></div>
                 <div className="warning-note"><CircleAlert size={15} /> The node derives candidate opening bytes locally. Matching an address is separate from checking live funded instances.</div>
               </div>
@@ -989,12 +989,12 @@ function App() {
 
         {page === "settings" && (
           <section className="page-content">
-            <PageIntro kicker="PREFERENCES & CONNECTIONS" title={<>Your environment,<br /><em>your control.</em></>} desc="Configure the integration boundary. Node access stays on a private bridge and is not exposed to the browser." />
+            <PageIntro kicker="PREFERENCES & CONNECTIONS" title={<>Your environment,<br /><em>your control.</em></>} desc={IS_PUBLIC_BRIDGE_MODE ? "This browser is connected to the shared judge API. The Parano1d RPC remains private behind a restricted gateway; wallet-specific operations stay local to each user." : "Configure the integration boundary. Node access stays on a private bridge and is not exposed to the browser."} />
             <div className="settings-grid">
               <div className="panel settings-panel">
                 <div className="panel-head"><div><span className="section-kicker">NETWORK</span><h3>Parano1d node</h3></div><span className={`offline-tag ${bridgeSynced ? "is-synced" : ""}`}><span /> {bridgeSynced ? "SYNCED" : bridgeConnected ? "SYNCING" : "DISCONNECTED"}</span></div>
-                <div className="setting-callout"><div className="setting-icon"><Network size={20} /></div><div><strong>{bridgeSynced ? "Parano1d node synced" : bridgeConnected ? "Node connected, sync incomplete" : "No node connected"}</strong><p>{bridgeSynced ? "Current State queries and contract receipt verification are available." : bridgeConnected ? "Constructor-based recovery is available; current State and receipt verification remain locked until sync completes." : "Start the local bridge beside your Parano1d node to enable RPC-backed workflows."}</p></div></div>
-                <div className="settings-row"><span>RPC access</span><strong>{bridgeConnected ? "Connected" : "Not connected"}</strong></div>
+                <div className="setting-callout"><div className="setting-icon"><Network size={20} /></div><div><strong>{bridgeSynced ? "Parano1d node synced" : bridgeConnected ? "Node connected, sync incomplete" : "No node connected"}</strong><p>{bridgeSynced ? "Current State queries and contract receipt verification are available." : bridgeConnected ? "Constructor-based recovery is available; current State and receipt verification remain locked until sync completes." : IS_PUBLIC_BRIDGE_MODE ? "The shared API gateway is offline. The node host must be online and synchronized." : "Start the local bridge beside your Parano1d node to enable RPC-backed workflows."}</p></div></div>
+                <div className="settings-row"><span>{IS_PUBLIC_BRIDGE_MODE ? "Shared API" : "Private bridge"}</span><strong>{bridgeConnected ? "Connected" : "Not connected"}</strong></div>
                 <div className="settings-row"><span>Contract protocol</span><strong>{bridgeHealth?.node?.abiVersion ? `ABI ${bridgeHealth.node.abiVersion}` : "Not detected"}</strong></div>
                 <div className="settings-row"><span>Network profile</span><strong>{bridgeConnected ? bridgeHealth?.node?.testnet ? "Testnet" : "Mainnet" : "Unknown"}</strong></div>
                 <div className="settings-row"><span>Sync status</span><strong>{bridgeConnected ? `${bridgeHealth?.node?.syncStage ?? "unknown"} · ${bridgeSynced ? "synced" : "not synced"}` : "Unknown"}</strong></div>
