@@ -35,6 +35,8 @@ The repository includes a responsive client, a loopback-only Node bridge, bounde
 
 Requirements: Node.js 20 or newer.
 
+For a hosted site using your own local node, run `npm install` once, then start the cross-platform Companion with `npm run companion -- --origin=https://<your-relatch-pages-domain>`. On Windows PowerShell, `scripts/start-companion.ps1` is also available.
+
 ```bash
 npm install
 npm run start
