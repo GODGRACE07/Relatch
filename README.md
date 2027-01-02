@@ -51,23 +51,21 @@ npm run integration:node
 
 For the live-node and official GUI wallet check, follow [docs/live-node-verification.md](docs/live-node-verification.md). See [docs/architecture.md](docs/architecture.md), [docs/security.md](docs/security.md), and [docs/parano1d-integration.md](docs/parano1d-integration.md).
 
-## Deployment and public judge access
+## Deployment and node connections
 
-Relatch has two operating modes:
+Relatch is a static React application with a runtime connection manager. The frontend can be hosted on Cloudflare Pages, while each browser can select a Relatch API endpoint without rebuilding the site.
 
-- **Public judge mode:** The React frontend is hosted as a free Render Static Site and calls a restricted HTTPS API gateway backed by a synchronized Parano1d node.
-- **Local wallet mode:** A user runs Relatch and the private bridge on the same computer as their own Parano1d node to access wallet-local restore, journals and shared-file import.
+Connection modes:
 
-The node RPC stays on `127.0.0.1:9601`, and the private bridge stays on `127.0.0.1:8787`. Do not expose either port publicly. The public gateway on `127.0.0.1:8790` forwards only allow-listed stateless construction, current-chain read, opening-validation and receipt-verification routes. It explicitly excludes wallet imports, local wallet history, spending, funding, transaction submission and node administration.
+- **Local Companion:** A user runs the restricted Relatch bridge beside their own Parano1d node. The node RPC remains on `127.0.0.1:9601`; the bridge listens only on `127.0.0.1:8787`. The hosted website calls the local bridge after the browser grants local-network access.
+- **Remote operator endpoint:** A user selects an HTTPS Relatch API operated by themselves or a trusted node operator. Do not point the browser at raw Parano1d RPC.
+- **Public shared service:** A public Relatch endpoint backed by an independently hosted synchronized node can be configured as the deployment default. No independent shared-node endpoint is currently deployed, so the public no-install experience is not yet complete.
 
-For the zero-cost judge setup, see [docs/public-access.md](docs/public-access.md). In summary:
+See [docs/independent-connections.md](docs/independent-connections.md), [docs/public-access.md](docs/public-access.md), and [docs/hosting-evaluation.md](docs/hosting-evaluation.md).
 
-1. Publish the frontend as a Render Static Site with build command `npm run build` and publish directory `dist`.
-2. On the computer running the synchronized Parano1d node, start `npm run public:api`.
-3. Expose only the gateway with `tailscale funnel --https=443 http://127.0.0.1:8790`. Tailscale's public HTTPS listener is port 443; it forwards to the private loopback gateway on 8790.
-4. Set Render's `VITE_RELATCH_BRIDGE_URL` to the HTTPS Funnel URL and redeploy.
+Do not expose the node RPC port `9601` or the private bridge port `8787` to the internet. If running the restricted public gateway, expose only its separate allow-listed listener on `8790`. The gateway excludes wallet imports, local wallet history, spending, funding, contract calls, transaction submission and node administration.
 
-The public gateway has global request limits and a recovery-search concurrency limit. Tailscale Funnel is free but beta, and the node computer must remain powered on, connected and synchronized. This makes a shareable hackathon judge environment, not a guaranteed 24/7 production service. Wallet-local actions remain available through each user's own local installation.
+Cloudflare Pages can host the static frontend on its free plan. A continuously available public Parano1d node is a separate compute-and-storage requirement. The currently documented free VM allowances have not yet been qualified against Parano1d's production hardware and receiver-capacity guidance. Do not describe the complete public service as $0 or always-on until a real host has passed the official hardware preflight, synchronization, storage and load tests.
 
 For fully local development, run:
 
