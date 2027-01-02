@@ -1,0 +1,27 @@
+[Unit]
+Description=Relatch restricted public API gateway
+Wants=network-online.target
+After=network-online.target parano1d.service
+Requires=parano1d.service
+
+[Service]
+Type=simple
+User=relatch
+Group=relatch
+WorkingDirectory=/opt/relatch
+Environment=PARANO1D_RPC_URL=http://127.0.0.1:9601
+Environment=RELATCH_PUBLIC_API_PORT=8790
+EnvironmentFile=-/etc/relatch/public-api.env
+ExecStart=/usr/bin/node /opt/relatch/bridge/public-server.mjs
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadOnlyPaths=/opt/relatch
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

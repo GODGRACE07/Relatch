@@ -1,0 +1,13 @@
+# Replace the hostname with a DNS name whose A/AAAA record points to this host.
+# Caddy obtains and renews the HTTPS certificate automatically.
+relatch-api.example.org {
+    encode zstd gzip
+
+    header {
+        X-Content-Type-Options nosniff
+        Referrer-Policy no-referrer
+        X-Frame-Options DENY
+    }
+
+    reverse_proxy 127.0.0.1:8790
+}

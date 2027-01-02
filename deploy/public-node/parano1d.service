@@ -1,0 +1,25 @@
+[Unit]
+Description=Parano1d full node for Relatch
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=parano1d
+Group=parano1d
+ExecStart=/usr/local/bin/parano1d --config /etc/parano1d/parano1d.toml
+Restart=on-failure
+RestartSec=5
+KillSignal=SIGINT
+TimeoutStopSec=45
+LimitNOFILE=65536
+StateDirectory=parano1d
+StateDirectoryMode=0750
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/var/lib/parano1d
+
+[Install]
+WantedBy=multi-user.target
