@@ -41,11 +41,25 @@ export interface VaultSearchResult {
 }
 
 const BRIDGE_STORAGE_KEY = "relatch.connection.base.v1";
+const BRIDGE_TOKEN_SESSION_KEY = "relatch.connection.token.v1";
 const FALLBACK_LOCAL_BRIDGE = "http://127.0.0.1:8787";
 const ENV_BRIDGE_BASE = (import.meta.env.VITE_RELATCH_BRIDGE_URL ?? "").trim();
 
 function isLoopbackHost(hostname: string): boolean {
   return new Set(["localhost", "127.0.0.1", "[::1]"]).has(hostname.toLowerCase());
+}
+
+function initialBridgeToken(): string {
+  if (typeof window === "undefined") return "";
+  try { return window.sessionStorage.getItem(BRIDGE_TOKEN_SESSION_KEY) ?? ""; }
+  catch { return ""; }
+}
+
+function isRemoteHttpsEndpoint(base: string): boolean {
+  try {
+    const url = new URL(base);
+    return url.protocol === "https:" && !isLoopbackHost(url.hostname);
+  } catch { return false; }
 }
 
 /**
@@ -100,6 +114,7 @@ function isPublicEndpoint(base: string): boolean {
 }
 
 let BRIDGE_BASE = initialBridgeBase();
+let BRIDGE_TOKEN = initialBridgeToken();
 export let IS_PUBLIC_BRIDGE_MODE = isPublicEndpoint(BRIDGE_BASE);
 
 function setActiveBridgeBase(base: string): void {
@@ -109,6 +124,27 @@ function setActiveBridgeBase(base: string): void {
 
 export function getBridgeBaseUrl(): string {
   return BRIDGE_BASE;
+}
+
+export function getBridgeToken(): string {
+  return BRIDGE_TOKEN;
+}
+
+/** Keep operator bearer tokens in this tab only, never in URLs or localStorage. */
+export function saveBridgeToken(raw: string): string {
+  const token = raw.trim();
+  if (token.length > 1024 || /[\x00-\x1f\x7f]/.test(token)) {
+    throw new Error("The access token is invalid or too long.");
+  }
+  if (typeof window === "undefined") throw new Error("Connection settings are available in the browser only.");
+  try {
+    if (token) window.sessionStorage.setItem(BRIDGE_TOKEN_SESSION_KEY, token);
+    else window.sessionStorage.removeItem(BRIDGE_TOKEN_SESSION_KEY);
+  } catch {
+    throw new Error("Your browser could not save the access token for this tab.");
+  }
+  BRIDGE_TOKEN = token;
+  return token;
 }
 
 export function getDefaultBridgeBaseUrl(): string {
@@ -135,19 +171,32 @@ export function resetBridgeBaseUrl(): string {
     try { window.localStorage.removeItem(BRIDGE_STORAGE_KEY); } catch { /* in-memory reset still works */ }
   }
   const base = getDefaultBridgeBaseUrl();
+  try { if (typeof window !== "undefined") window.sessionStorage.removeItem(BRIDGE_TOKEN_SESSION_KEY); } catch { /* in-memory reset still works */ }
+  BRIDGE_TOKEN = "";
   setActiveBridgeBase(base);
   return base;
 }
 
-async function requestJson<T>(path: string, init?: RequestInit, timeoutMs = 15_000, base = BRIDGE_BASE): Promise<T> {
+async function requestJson<T>(
+  path: string,
+  init?: RequestInit,
+  timeoutMs = 15_000,
+  base = BRIDGE_BASE,
+  tokenOverride?: string,
+): Promise<T> {
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
+  const headers = new Headers(init?.headers);
+  if (!headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+  const token = tokenOverride ?? (base === BRIDGE_BASE ? BRIDGE_TOKEN : "");
+  if (isRemoteHttpsEndpoint(base) && token) headers.set("Authorization", `Bearer ${token}`);
   try {
     const response = await fetch(`${base}${path}`, {
       ...init,
-      headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
+      headers,
       signal: controller.signal,
       cache: "no-store",
+      redirect: "error",
     });
     const payload = await response.json();
     if (!response.ok) throw new Error(payload?.error || `Relatch bridge returned HTTP ${response.status}.`);
@@ -161,9 +210,9 @@ export function fetchBridgeHealth(): Promise<BridgeHealth> {
   return requestJson<BridgeHealth>("/api/health");
 }
 
-export function fetchBridgeHealthAt(baseUrl: string): Promise<BridgeHealth> {
+export function fetchBridgeHealthAt(baseUrl: string, accessToken = ""): Promise<BridgeHealth> {
   const normalized = normalizeBridgeBaseUrl(baseUrl);
-  return requestJson<BridgeHealth>("/api/health", undefined, 12_000, normalized);
+  return requestJson<BridgeHealth>("/api/health", undefined, 12_000, normalized, accessToken);
 }
 
 export interface TemplateRecoveryRequest {
