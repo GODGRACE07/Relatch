@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import type { ChangeEvent, ReactNode } from "react";
 import TemplateRecoveryPanel from "./components/TemplateRecoveryPanel";
 import NodeRecordsPanel from "./components/NodeRecordsPanel";
+import ConnectionManager from "./components/ConnectionManager";
 import { fetchBridgeHealth, fetchObjectInstances, searchVaultCandidates, verifyObjectReceipt, verifyOpeningWithNode, type BridgeHealth, type VaultSearchResult, type OpeningVerification,
   type Parano1dSharedContractFile, type SharedContractPreview, type SharedContractImportResult,
   inspectSharedContractFile, importSharedContractFile, restoreOpening, verifyPaymentReceipt, searchRefundablePaymentCandidates, IS_PUBLIC_BRIDGE_MODE } from "./lib/bridge";
@@ -990,6 +991,7 @@ function App() {
         {page === "settings" && (
           <section className="page-content">
             <PageIntro kicker="PREFERENCES & CONNECTIONS" title={<>Your environment,<br /><em>your control.</em></>} desc={IS_PUBLIC_BRIDGE_MODE ? "This browser is connected to the shared judge API. The Parano1d RPC remains private behind a restricted gateway; wallet-specific operations stay local to each user." : "Configure the integration boundary. Node access stays on a private bridge and is not exposed to the browser."} />
+            <ConnectionManager onConnected={(health) => setBridgeHealth(health)} />
             <div className="settings-grid">
               <div className="panel settings-panel">
                 <div className="panel-head"><div><span className="section-kicker">NETWORK</span><h3>Parano1d node</h3></div><span className={`offline-tag ${bridgeSynced ? "is-synced" : ""}`}><span /> {bridgeSynced ? "SYNCED" : bridgeConnected ? "SYNCING" : "DISCONNECTED"}</span></div>

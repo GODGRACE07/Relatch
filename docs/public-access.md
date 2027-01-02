@@ -1,100 +1,105 @@
-# Public judge access
+# Public access and independent node connections
 
-Relatch can expose its shared, read-only judge workflow without exposing the Parano1d node RPC. This zero-cost setup is intended for a hackathon demonstration, not as an always-on production service.
+Relatch's website is a static React application. Live contract recovery, node-backed opening validation, current State queries and receipt verification require a live Parano1d node through the restricted Relatch API. The website and the node are separate services.
 
-## Architecture
+## Current architecture status
 
-- Render Static Site serves the React frontend.
-- The user's synchronized Parano1d node remains on `127.0.0.1:9601`.
-- `npm run public:api` starts the existing private bridge on `127.0.0.1:8787` and a separate public API gateway on `127.0.0.1:8790`.
-- Tailscale Funnel listens publicly on HTTPS port `443` and forwards to `http://127.0.0.1:8790`. The gateway remains loopback-only; the node RPC and private bridge are not exposed.
-- The Render frontend calls the HTTPS Funnel URL using `VITE_RELATCH_BRIDGE_URL`.
+- Cloudflare Pages can serve the static frontend.
+- The browser now has a Connection Manager. It lets each visitor choose and test a Relatch API endpoint, then stores that choice in that browser.
+- A user's own Parano1d node can be used through the local Relatch bridge/Companion.
+- A remote node can be used only through an HTTPS Relatch API endpoint protected by its operator.
+- **An independent public shared-node endpoint has not yet been deployed.** Until one exists, a visitor without a node cannot run live node-backed workflows merely by opening the website. Do not imply that the public shared experience is ready.
 
-The public gateway forwards only an explicit allowlist of stateless constructor, current-chain read, opening-validation, and receipt-verification routes. It has global request limits (120 requests/minute), recovery-search limits (12 searches/minute), a one-search concurrency limit, and an eight-request concurrency limit.
+## Local Companion: use your own node
 
-## Create the Render site from this repository
+Requirements: Parano1d Core v2.1+ (ABI 3), Node.js 20+, the Relatch repository and a synchronized local node.
 
-The repository includes a root-level `render.yaml` Blueprint for the frontend. In the Render Dashboard:
-
-1. Choose **New > Blueprint** and connect `https://github.com/GODGRACE07/Relatch` on branch `main`.
-2. Review the proposed `relatch` Static Site. The Blueprint uses `npm ci && npm run build`, publishes `dist`, enables automatic deploys and pull-request previews, and rewrites client-side routes to `/index.html`.
-3. Approve **Deploy Blueprint**. Render will build and publish the frontend and provide its `onrender.com` URL.
-4. Once the Tailscale Funnel URL exists, open the Static Site's **Environment** settings and add `VITE_RELATCH_BRIDGE_URL` with the exact public HTTPS gateway URL. This is a build-time Vite variable, so save it and trigger a new deploy.
-5. Verify the gateway separately at `https://<actual-funnel-hostname>/api/health`, then verify the Render site from a second device.
-
-The Blueprint intentionally does not invent or hardcode a gateway hostname. Until `VITE_RELATCH_BRIDGE_URL` is set to the live Funnel URL and the frontend is rebuilt, the site can load but live node-backed features will not connect. The Render Static Site hosts only the frontend; it does not host the Parano1d node or public API gateway.
-
-## Start the public API on Windows
-
-Requirements: a synchronized Parano1d node, Node.js 20+, and the Tailscale client signed into a Personal tailnet where Funnel is enabled.
-
-In PowerShell from the Relatch repository, the one-command launcher is:
+1. Start the Parano1d node locally. Keep its RPC bound to `127.0.0.1:9601`.
+2. Open PowerShell in the Relatch repository.
+3. Set the exact origin of the hosted website (no path or trailing slash) and start the Companion with the Windows PowerShell 5.1 helper:
 
 ```powershell
-.\scripts\start-public-demo.ps1
+.\scripts\start-companion.ps1 -WebsiteOrigin "https://<your-relatch-pages-domain>"
 ```
 
-It checks that Node.js and the Tailscale CLI are installed, starts the private bridge and restricted gateway, confirms that the local node reports synced, then starts Tailscale Funnel. It prints the public HTTPS URL. Press Ctrl+C to stop the tunnel and the gateway. The Parano1d node itself is not stopped.
+The helper checks the local node's contract ABI, warns if the node is not synchronized, installs dependencies if needed, restricts CORS to the exact website origin, and starts the loopback-only bridge. It does not start or expose the node itself.
 
-For manual startup, use:
+For a manual launch, use:
 
 ```powershell
-npm install
 $env:PARANO1D_RPC_URL = "http://127.0.0.1:9601"
-npm run public:api
+$env:RELATCH_ALLOWED_ORIGINS = "https://<your-relatch-pages-domain>"
+npm install
+npm run bridge
 ```
 
-Keep that terminal open. It starts both the private bridge and the public API gateway. The service binds to loopback only.
+4. Keep the terminal and Parano1d node running. Do not expose ports 8787 or 9601 through a router or public tunnel.
+5. Open the hosted Relatch website, go to Settings, enter `http://127.0.0.1:8787`, and select **Test & save endpoint**.
+6. If the browser asks for permission to access local devices or the local network, allow it for the Relatch site. Browser support and permission prompts vary; validate the target browser before relying on this path.
 
-In a second PowerShell terminal:
+On macOS/Linux, the equivalent launch is:
 
-```powershell
-tailscale funnel --https=443 http://127.0.0.1:8790
+```sh
+PARANO1D_RPC_URL=http://127.0.0.1:9601 \
+RELATCH_ALLOWED_ORIGINS=https://<your-relatch-pages-domain> \
+npm run bridge
 ```
 
-Complete any approval step shown by Tailscale. Funnel's public listener must use HTTPS port `443`, `8443`, or `10000`; this setup uses `443` and forwards privately to the gateway on `8790`. Copy the HTTPS URL printed by Funnel, such as `https://relatch-api.example-tailnet.ts.net`. The actual hostname is assigned by the user's tailnet and must not be guessed.
+The bridge checks the exact browser Origin, accepts only loopback callers and connects only to loopback RPC. It includes the Private Network Access preflight response. It does not expose wallet credentials to the website.
 
-## Connect the Render frontend
+For local development on the same machine, use `npm run start` and open `http://127.0.0.1:5173`.
 
-In Render, open the Relatch Static Site's Environment settings and set:
+## Remote node endpoint
 
-```text
-VITE_RELATCH_BRIDGE_URL=https://<actual-funnel-hostname>
-```
+The Connection Manager accepts:
+- HTTPS endpoint URLs, for remote or hosted Relatch APIs.
+- HTTP only for loopback addresses (`localhost`, `127.0.0.1`, `[::1]`).
 
-Trigger a new deploy after changing the environment variable. Open the Render site and confirm the node status reads connected, ABI 3, MAINNET (or the actual configured network), and synced.
+A remote endpoint must run the Relatch API, not raw Parano1d JSON-RPC. Its operator must:
+- keep Parano1d RPC private;
+- expose only allow-listed Relatch routes;
+- authenticate administrative/private routes;
+- use TLS and rate limits;
+- disclose whether requests use a shared node and how request data is retained.
 
-The judge opens only the Render website. Judges do not need a Tailscale account or a local Parano1d installation to use the public API routes.
+Do not put API keys, passwords, seed phrases or private keys in endpoint URLs. Do not send wallet secrets to a shared endpoint.
 
-## Public and local-only capabilities
+## Public shared service: deployment requirement
 
-Public API routes:
+For visitors with no local node to test real workflows, Relatch needs an independently operated public API backed by a synchronized Parano1d node. This service must not run on the project owner's laptop.
 
-- Node/protocol health.
-- Bounded recovery for all six official ABI 3 templates.
-- Current State instance lookup and individual slot status.
-- Opening validation and contract-call/payment receipt verification.
-- Shared contract file preview.
+The existing `bridge/public-server.mjs` provides a restricted public gateway on loopback port 8790. It permits only:
+- node/protocol health;
+- bounded constructor recovery for the supported ABI 3 templates;
+- current State/slot reads;
+- opening validation;
+- contract-call and ordinary payment receipt verification;
+- shared contract-file inspection.
 
-Local-wallet routes intentionally remain private:
+It does not expose raw RPC, wallet imports, private wallet journals, spending, funding, contract calls, transaction submission or node administration. It has process-local rate and concurrency limits; this is a single-node demonstration gateway, not a multi-tenant production API.
 
-- Restore of an opening already retained in a local wallet.
-- Locally retained State and activity journals.
-- Importing a shared contract into a local wallet.
+A hosted deployment must run `bridge/public-server.mjs` beside a synchronized node and expose only port 8790 through a TLS/authenticated reverse proxy or equivalent. Never expose ports 8787 or 9601.
 
-Those operations are personal to a user's node wallet. They are not proxied to the shared service's wallet and the public gateway does not offer spending, funding, contract-call, transaction submission, arbitrary RPC, or node administration methods.
+The public endpoint URL can then be set as the Pages build variable `VITE_RELATCH_BRIDGE_URL`, which becomes the default connection. The runtime Connection Manager still lets visitors switch to their own node endpoint.
 
-## Important operating limits
+## Hosting and the $0 constraint
 
-- The laptop hosting the node, bridge, gateway and Funnel must remain powered, connected to the internet, and running the synced node and both processes. If it sleeps, disconnects, or shuts down, public live functions become unavailable.
-- Tailscale Funnel is a free public HTTPS tunnel, but it is documented as beta and has non-configurable bandwidth limits. The gateway also enforces shared quotas, so heavy public use can receive HTTP 429 responses.
-- This does not provide a 24/7 hosted node or a production availability guarantee. A permanently available service needs a continuously running node host with sufficient CPU, memory and persistent storage.
-- Never expose ports `8787` or `9601` through Tailscale Funnel, a reverse proxy, router port-forward, or firewall. Tailscale's public HTTPS listener is `443`; it forwards to the loopback gateway at `8790`.
-- Never add wallet secrets, seed phrases, private keys, or operator credentials to Render environment variables or browser configuration.
+Cloudflare Pages is suitable for the static frontend. It does not run a persistent Parano1d node.
 
-## Verify the setup
+Parano1d's current production hardware guidance requires SSE4.1 + PCLMULQDQ on x86-64 or NEON + PMULL on ARM64. Its receiver qualification used four CPU cores and 8 GiB RAM; it also calls for SSD/NVMe storage and sufficient extra disk for snapshot staging. Every proposed VM must pass `parano1d --check-hardware` on the actual guest and then complete synchronization and live API testing.
 
-1. Open the Funnel URL with `/api/health` appended. Confirm the JSON reports `connected: true`, ABI version 3, and `synced: true`.
-2. Open the Render site in a private/incognito browser or on another device and confirm it reaches the same live API.
-3. Test one bounded search against a deliberately unfunded test contract before allowing judges to use the live node.
-4. Confirm attempts to call `/api/carry/import`, `/api/object/activity`, or arbitrary RPC paths return 404.
+Oracle's current Always Free Ampere allowance is 2 OCPUs and 12 GB RAM, with 200 GB block storage. That is below the four-core receiver qualification, so it is a possible experiment only, not a verified production recommendation. Oracle says most signups require a credit card for identity verification. Do not create paid resources or upgrade the account. Any node host must be checked for current eligibility, guest-visible CPU instructions, disk sufficiency, sync stability and egress limits before use.
+
+Until a host passes those checks, the $0 claim applies only to static frontend hosting, not to a guaranteed always-on public node/API.
+
+## Verification checklist
+
+- [ ] Cloudflare Pages deployment returns the real website over HTTPS.
+- [ ] Connection Manager rejects insecure remote HTTP URLs.
+- [ ] Connection Manager accepts a local Companion only after an ABI 3 health check.
+- [ ] A different browser can connect to its own local Companion.
+- [ ] A remote HTTPS Relatch API can be selected and tested.
+- [ ] Public node host passes the official hardware check.
+- [ ] Public node is fully synchronized and survives restart.
+- [ ] A second device with the project owner's laptop powered off can complete real recovery and verification using the public endpoint.
+- [ ] The public gateway cannot reach wallet/private or arbitrary RPC routes.

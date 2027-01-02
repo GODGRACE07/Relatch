@@ -86,3 +86,24 @@
 .slot-status-row .field-block { margin-top: 0; }
 .slot-status-row .btn-secondary { margin-bottom: 1px; }
 @media (max-width: 680px) { .slot-status-row { grid-template-columns: 1fr; } .slot-status-row .btn-secondary { width: 100%; } }
+
+
+/* Runtime multi-node connection manager */
+.connection-manager-panel { margin-bottom: 15px; }
+.connection-manager-intro { display: flex; gap: 12px; align-items: flex-start; padding: 14px; background: #0e131e; border: 1px solid #2b3241; border-radius: 8px; }
+.connection-manager-icon { width: 36px; height: 36px; flex: 0 0 36px; display: grid; place-items: center; color: #90add0; background: #222d3d; border-radius: 9px; }
+.connection-manager-intro strong { font-size: 11px; }
+.connection-manager-intro p { color: #8c94a4; font-size: 10px; line-height: 1.6; margin: 5px 0 0; }
+.connection-endpoint-field { max-width: 760px; }
+.connection-endpoint-field input { width: 100%; min-height: 42px; border: 1px solid #343b4c; border-radius: 7px; background: #0d121d; color: #ececf0; padding: 10px 12px; font: 11px 'DM Mono', monospace; }
+.connection-endpoint-field input:focus { outline: 2px solid #a7804b55; border-color: #a7804b; }
+.connection-manager-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
+.connection-health-summary { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
+.connection-health-summary span { display: inline-flex; align-items: center; gap: 5px; padding: 6px 8px; border: 1px solid #344b40; border-radius: 5px; background: #16251f; color: #a5cbb3; font: 8px 'DM Mono', monospace; }
+.connection-manager-note { display: flex; align-items: flex-start; gap: 8px; margin-top: 13px; padding: 10px; border: 1px solid #333d4c; border-radius: 7px; background: #202734; color: #b8c2d0; font-size: 9px; line-height: 1.55; }
+.connection-manager-note svg { flex: 0 0 auto; }
+.connection-public-service-note { margin-top: 10px; }
+.connection-public-service-note strong { color: #e4c18b; }
+.connection-manager-actions .spin { animation: relatch-spin 1s linear infinite; }
+@keyframes relatch-spin { to { transform: rotate(360deg); } }
+@media(max-width:700px) { .connection-manager-actions { display: grid; grid-template-columns: 1fr; } .connection-manager-actions button { width: 100%; } }

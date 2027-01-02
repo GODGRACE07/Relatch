@@ -40,22 +40,110 @@ export interface VaultSearchResult {
   note: string;
 }
 
-const BRIDGE_BASE = (import.meta.env.VITE_RELATCH_BRIDGE_URL ?? "").replace(/\/+$/, "");
+const BRIDGE_STORAGE_KEY = "relatch.connection.base.v1";
+const FALLBACK_LOCAL_BRIDGE = "http://127.0.0.1:8787";
+const ENV_BRIDGE_BASE = (import.meta.env.VITE_RELATCH_BRIDGE_URL ?? "").trim();
 
-export const IS_PUBLIC_BRIDGE_MODE = (() => {
+function isLoopbackHost(hostname: string): boolean {
+  return new Set(["localhost", "127.0.0.1", "[::1]"]).has(hostname.toLowerCase());
+}
+
+/**
+ * Accept only an origin, never credentials, paths, query strings or fragments.
+ * Remote endpoints must use HTTPS. Plain HTTP is allowed only for loopback.
+ */
+export function normalizeBridgeBaseUrl(raw: string): string {
+  const value = raw.trim();
+  if (!value) throw new Error("Enter a complete HTTPS endpoint or a local loopback URL.");
+  let url: URL;
   try {
-    const url = new URL(BRIDGE_BASE);
-    return url.protocol === "https:" && !new Set(["localhost", "127.0.0.1", "[::1]"]).has(url.hostname);
+    url = new URL(value);
+  } catch {
+    throw new Error("Enter a valid URL beginning with https:// or http://127.0.0.1:.");
+  }
+  if (!["https:", "http:"].includes(url.protocol)) {
+    throw new Error("Only HTTPS remote endpoints and HTTP loopback endpoints are supported.");
+  }
+  if (url.username || url.password) throw new Error("Do not put credentials or API tokens in a connection URL.");
+  if (url.search || url.hash) throw new Error("Connection URLs cannot contain query strings or fragments.");
+  if (url.pathname !== "/" && url.pathname !== "") {
+    throw new Error("Enter the API origin only, without a path.");
+  }
+  if (url.protocol === "http:" && !isLoopbackHost(url.hostname)) {
+    throw new Error("Remote connections must use HTTPS. HTTP is permitted only for localhost or 127.0.0.1.");
+  }
+  return url.origin;
+}
+
+function initialBridgeBase(): string {
+  if (typeof window !== "undefined") {
+    try {
+      const stored = window.localStorage.getItem(BRIDGE_STORAGE_KEY);
+      if (stored) return normalizeBridgeBaseUrl(stored);
+    } catch {
+      // Ignore unavailable or stale browser storage and use the build default.
+    }
+  }
+  if (ENV_BRIDGE_BASE) {
+    try { return normalizeBridgeBaseUrl(ENV_BRIDGE_BASE); } catch { /* use safe local default */ }
+  }
+  return FALLBACK_LOCAL_BRIDGE;
+}
+
+function isPublicEndpoint(base: string): boolean {
+  try {
+    const url = new URL(base);
+    return url.protocol === "https:" && !isLoopbackHost(url.hostname);
   } catch {
     return false;
   }
-})();
+}
 
-async function requestJson<T>(path: string, init?: RequestInit, timeoutMs = 15_000): Promise<T> {
+let BRIDGE_BASE = initialBridgeBase();
+export let IS_PUBLIC_BRIDGE_MODE = isPublicEndpoint(BRIDGE_BASE);
+
+function setActiveBridgeBase(base: string): void {
+  BRIDGE_BASE = base;
+  IS_PUBLIC_BRIDGE_MODE = isPublicEndpoint(base);
+}
+
+export function getBridgeBaseUrl(): string {
+  return BRIDGE_BASE;
+}
+
+export function getDefaultBridgeBaseUrl(): string {
+  if (ENV_BRIDGE_BASE) {
+    try { return normalizeBridgeBaseUrl(ENV_BRIDGE_BASE); } catch { /* use local default */ }
+  }
+  return FALLBACK_LOCAL_BRIDGE;
+}
+
+export function saveBridgeBaseUrl(raw: string): string {
+  const normalized = normalizeBridgeBaseUrl(raw);
+  if (typeof window === "undefined") throw new Error("Connection settings are available in the browser only.");
+  try {
+    window.localStorage.setItem(BRIDGE_STORAGE_KEY, normalized);
+  } catch {
+    throw new Error("Your browser could not save this connection. Check its site storage permissions.");
+  }
+  setActiveBridgeBase(normalized);
+  return normalized;
+}
+
+export function resetBridgeBaseUrl(): string {
+  if (typeof window !== "undefined") {
+    try { window.localStorage.removeItem(BRIDGE_STORAGE_KEY); } catch { /* in-memory reset still works */ }
+  }
+  const base = getDefaultBridgeBaseUrl();
+  setActiveBridgeBase(base);
+  return base;
+}
+
+async function requestJson<T>(path: string, init?: RequestInit, timeoutMs = 15_000, base = BRIDGE_BASE): Promise<T> {
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetch(`${BRIDGE_BASE}${path}`, {
+    const response = await fetch(`${base}${path}`, {
       ...init,
       headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
       signal: controller.signal,
@@ -71,6 +159,11 @@ async function requestJson<T>(path: string, init?: RequestInit, timeoutMs = 15_0
 
 export function fetchBridgeHealth(): Promise<BridgeHealth> {
   return requestJson<BridgeHealth>("/api/health");
+}
+
+export function fetchBridgeHealthAt(baseUrl: string): Promise<BridgeHealth> {
+  const normalized = normalizeBridgeBaseUrl(baseUrl);
+  return requestJson<BridgeHealth>("/api/health", undefined, 12_000, normalized);
 }
 
 export interface TemplateRecoveryRequest {
