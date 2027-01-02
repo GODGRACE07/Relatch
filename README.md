@@ -58,7 +58,7 @@ Relatch is a static React application with a runtime connection manager. The fro
 Connection modes:
 
 - **Local Companion:** A user runs the restricted Relatch bridge beside their own Parano1d node. The node RPC remains on `127.0.0.1:9601`; the bridge listens only on `127.0.0.1:8787`. The hosted website calls the local bridge after the browser grants local-network access.
-- **Remote operator endpoint:** A user selects an HTTPS Relatch API operated by themselves or a trusted node operator. Do not point the browser at raw Parano1d RPC.
+- **Remote operator endpoint:** A user selects an HTTPS Relatch API operated by themselves or a trusted node operator. Optional bearer-token authentication is supported; the token is kept in the current browser tab and sent only to that HTTPS origin. Do not point the browser at raw Parano1d RPC.
 - **Public shared service:** A public Relatch endpoint backed by an independently hosted synchronized node can be configured as the deployment default. No independent shared-node endpoint is currently deployed, so the public no-install experience is not yet complete.
 
 See [docs/independent-connections.md](docs/independent-connections.md), [docs/public-access.md](docs/public-access.md), and [docs/hosting-evaluation.md](docs/hosting-evaluation.md).
