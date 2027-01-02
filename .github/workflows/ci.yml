@@ -65,7 +65,8 @@ jobs:
         run: |
           $files = @(
             "scripts/setup-parano1d-core.ps1",
-            "scripts/stop-parano1d-core.ps1"
+            "scripts/stop-parano1d-core.ps1",
+            "scripts/start-public-demo.ps1"
           )
           foreach ($file in $files) {
             $tokens = $null
