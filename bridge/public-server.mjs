@@ -6,9 +6,10 @@ const DEFAULT_BRIDGE_URL = "http://127.0.0.1:8787";
 const DEFAULT_API_PORT = 8790;
 const MAX_BODY_BYTES = 5 * 1024 * 1024;
 const WINDOW_MS = 60_000;
-const DEFAULT_REQUESTS_PER_WINDOW = 180;
-const DEFAULT_EXPENSIVE_PER_WINDOW = 24;
-const DEFAULT_MAX_CONCURRENT_SEARCHES = 2;
+const DEFAULT_REQUESTS_PER_WINDOW = 120;
+const DEFAULT_EXPENSIVE_PER_WINDOW = 12;
+const DEFAULT_MAX_CONCURRENT_SEARCHES = 1;
+const DEFAULT_MAX_CONCURRENT_REQUESTS = 8;
 
 // Public routes are deliberately limited to stateless construction, verification,
 // and current-chain reads. Wallet-local reads/imports and every spending route stay private.
@@ -61,6 +62,7 @@ export function createPublicApiServer({
   requestsPerWindow = DEFAULT_REQUESTS_PER_WINDOW,
   expensivePerWindow = DEFAULT_EXPENSIVE_PER_WINDOW,
   maxConcurrentSearches = DEFAULT_MAX_CONCURRENT_SEARCHES,
+  maxConcurrentRequests = DEFAULT_MAX_CONCURRENT_REQUESTS,
 } = {}) {
   const bridge = new URL(bridgeUrl);
   if (
@@ -74,7 +76,8 @@ export function createPublicApiServer({
   if (
     !Number.isSafeInteger(requestsPerWindow) || requestsPerWindow < 1 ||
     !Number.isSafeInteger(expensivePerWindow) || expensivePerWindow < 1 ||
-    !Number.isSafeInteger(maxConcurrentSearches) || maxConcurrentSearches < 1
+    !Number.isSafeInteger(maxConcurrentSearches) || maxConcurrentSearches < 1 ||
+    !Number.isSafeInteger(maxConcurrentRequests) || maxConcurrentRequests < 1
   ) {
     throw new Error("Public API rate and concurrency limits must be positive whole numbers.");
   }
@@ -83,6 +86,7 @@ export function createPublicApiServer({
   let requestCount = 0;
   let expensiveCount = 0;
   let activeSearches = 0;
+  let activeRequests = 0;
 
   async function handle(request, response) {
     const remote = request.socket.remoteAddress ?? "";
@@ -119,18 +123,26 @@ export function createPublicApiServer({
     requestCount += 1;
     const expensive = routeKind === "search";
     if (requestCount > requestsPerWindow) {
+      response.setHeader("Retry-After", "60");
       return sendJson(response, 429, { error: "The shared Relatch API has reached its request limit. Try again shortly." });
+    }
+    if (activeRequests >= maxConcurrentRequests) {
+      response.setHeader("Retry-After", "10");
+      return sendJson(response, 429, { error: "The shared Relatch service is at capacity. Retry in a moment." });
     }
     if (expensive) {
       expensiveCount += 1;
       if (expensiveCount > expensivePerWindow) {
+        response.setHeader("Retry-After", "60");
         return sendJson(response, 429, { error: "The shared recovery-search limit has been reached. Try again shortly." });
       }
       if (activeSearches >= maxConcurrentSearches) {
+        response.setHeader("Retry-After", "10");
         return sendJson(response, 429, { error: "The shared recovery service is busy. Retry in a moment." });
       }
       activeSearches += 1;
     }
+    activeRequests += 1;
 
     let body;
     try {
@@ -166,6 +178,7 @@ export function createPublicApiServer({
         error: error?.message ?? "The private Parano1d service could not complete the request.",
       });
     } finally {
+      activeRequests = Math.max(0, activeRequests - 1);
       if (expensive) activeSearches = Math.max(0, activeSearches - 1);
     }
   }
