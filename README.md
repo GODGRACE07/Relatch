@@ -58,13 +58,13 @@ Relatch has two operating modes:
 - **Public judge mode:** The React frontend is hosted as a free Render Static Site and calls a restricted HTTPS API gateway backed by a synchronized Parano1d node.
 - **Local wallet mode:** A user runs Relatch and the private bridge on the same computer as their own Parano1d node to access wallet-local restore, journals and shared-file import.
 
-The node RPC stays on `127.0.0.1:9601), and the private bridge stays on `127.0.0.1:8787). Do not expose either port publicly. The public gateway on `127.0.0.1:8790` forwards only allow-listed stateless construction, current-chain read, opening-validation and receipt-verification routes. It explicitly excludes wallet imports, local wallet history, spending, funding, transaction submission and node administration.
+The node RPC stays on `127.0.0.1:9601`, and the private bridge stays on `127.0.0.1:8787`. Do not expose either port publicly. The public gateway on `127.0.0.1:8790` forwards only allow-listed stateless construction, current-chain read, opening-validation and receipt-verification routes. It explicitly excludes wallet imports, local wallet history, spending, funding, transaction submission and node administration.
 
 For the zero-cost judge setup, see [docs/public-access.md](docs/public-access.md). In summary:
 
 1. Publish the frontend as a Render Static Site with build command `npm run build` and publish directory `dist`.
 2. On the computer running the synchronized Parano1d node, start `npm run public:api`.
-3. Expose only the gateway with `tailscale funnel 8790`.
+3. Expose only the gateway with `tailscale funnel --https=443 http://127.0.0.1:8790`. Tailscale's public HTTPS listener is port 443; it forwards to the private loopback gateway on 8790.
 4. Set Render's `VITE_RELATCH_BRIDGE_URL` to the HTTPS Funnel URL and redeploy.
 
 The public gateway has global request limits and a recovery-search concurrency limit. Tailscale Funnel is free but beta, and the node computer must remain powered on, connected and synchronized. This makes a shareable hackathon judge environment, not a guaranteed 24/7 production service. Wallet-local actions remain available through each user's own local installation.
