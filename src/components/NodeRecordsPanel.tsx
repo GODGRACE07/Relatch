@@ -58,7 +58,7 @@ export default function NodeRecordsPanel({ synced, initialOpeningHex = "" }: { s
         <button className="btn-secondary" disabled={!synced || !validOpening || busy !== null} onClick={() => void loadStates(null)}><Database size={14} /> {busy === "states" ? "Loading…" : "Load State journal"}</button>
         <button className="btn-primary" disabled={!synced || !validOpening || busy !== null} onClick={() => void loadActivity(null)}><Activity size={14} /> {busy === "activity" ? "Loading…" : "Load activity"}</button>
       </div></div>}
-    {!synced && <div className="warning-note">A fully synchronized local node is required.</div>}
+    {!synced && <div className="warning-note">{IS_PUBLIC_BRIDGE_MODE ? "The shared node must be fully synchronized before current State queries are available." : "A fully synchronized local node is required."}</div>}
     {stateError && <div className="error-box"><div><CircleAlert size={14} />{stateError}</div></div>}
     {states && <div className="node-record-result"><div className="panel-head"><strong>Saved State records · {recordCount(states, "states")}</strong><button className="icon-btn" onClick={() => void loadStates(null)} aria-label="Refresh State journal"><RefreshCw size={14} /></button></div><pre>{pretty(states)}</pre>{stateCursor && <button className="btn-secondary full" disabled={busy !== null} onClick={() => void loadStates(stateCursor)}>Load next State page <ChevronRight size={14} /></button>}</div>}
     {activityError && <div className="error-box"><div><CircleAlert size={14} />{activityError}</div></div>}
