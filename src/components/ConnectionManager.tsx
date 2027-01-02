@@ -3,9 +3,11 @@ import { Check, Globe2, Laptop, Link2, RefreshCw, ShieldCheck, Wifi } from "luci
 import {
   fetchBridgeHealthAt,
   getBridgeBaseUrl,
+  getBridgeToken,
   normalizeBridgeBaseUrl,
   resetBridgeBaseUrl,
   saveBridgeBaseUrl,
+  saveBridgeToken,
   type BridgeHealth,
 } from "../lib/bridge";
 
@@ -13,18 +15,20 @@ type Props = { onConnected: (health: BridgeHealth) => void };
 
 export default function ConnectionManager({ onConnected }: Props) {
   const [endpoint, setEndpoint] = useState(getBridgeBaseUrl());
+  const [accessToken, setAccessToken] = useState(getBridgeToken());
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [lastHealth, setLastHealth] = useState<BridgeHealth | null>(null);
 
-  const connect = async (candidate: string) => {
+  const connect = async (candidate: string, candidateToken = accessToken) => {
     setBusy(true);
     setMessage("");
     setError("");
     try {
       const normalized = normalizeBridgeBaseUrl(candidate);
-      const health = await fetchBridgeHealthAt(normalized);
+      const token = normalized.startsWith("https://") ? candidateToken.trim() : "";
+      const health = await fetchBridgeHealthAt(normalized, token);
       if (!health.connected || !health.node) {
         throw new Error(health.message || "The endpoint answered, but it did not connect to a Parano1d node.");
       }
@@ -32,6 +36,8 @@ export default function ConnectionManager({ onConnected }: Props) {
         throw new Error(`This endpoint reports ABI ${health.node.abiVersion ?? "unknown"}. Relatch requires Parano1d contract ABI 3.`);
       }
       saveBridgeBaseUrl(normalized);
+      saveBridgeToken(token);
+      setAccessToken(token);
       setEndpoint(normalized);
       setLastHealth(health);
       onConnected(health);
@@ -48,12 +54,14 @@ export default function ConnectionManager({ onConnected }: Props) {
   const useLocal = () => {
     const local = "http://127.0.0.1:8787";
     setEndpoint(local);
-    void connect(local);
+    setAccessToken("");
+    void connect(local, "");
   };
 
   const reset = () => {
     const value = resetBridgeBaseUrl();
     setEndpoint(value);
+    setAccessToken("");
     setLastHealth(null);
     setError("");
     setMessage("Connection preference reset to the deployment default.");
@@ -84,8 +92,20 @@ export default function ConnectionManager({ onConnected }: Props) {
           autoComplete="url"
           spellCheck={false}
         />
-        <small>Remote endpoints must use HTTPS. For your own computer, use http://127.0.0.1:8787. Do not put API keys, passwords or wallet credentials in this URL.</small>
+        <small>Remote endpoints must use HTTPS. For your own computer, use http://127.0.0.1:8787. Never put API keys, passwords or wallet credentials in this URL.</small>
       </label>
+      {endpoint.trim().startsWith("https://") && <label className="field-block connection-endpoint-field">
+        <span>OPERATOR ACCESS TOKEN · OPTIONAL</span>
+        <input
+          type="password"
+          value={accessToken}
+          onChange={(event) => setAccessToken(event.target.value)}
+          placeholder="Bearer token supplied by the endpoint operator"
+          autoComplete="off"
+          spellCheck={false}
+        />
+        <small>Sent only to this HTTPS endpoint as an Authorization header. Stored in this browser tab's session storage, never in the URL, localStorage or website build. Leave blank for a public endpoint.</small>
+      </label>}
       <div className="connection-manager-actions">
         <button className="btn-primary" disabled={busy || !endpoint.trim()} onClick={() => void connect(endpoint)}>
           {busy ? <><RefreshCw size={14} className="spin" /> Checking…</> : <><Link2 size={14} /> Test & save endpoint</>}
@@ -103,7 +123,7 @@ export default function ConnectionManager({ onConnected }: Props) {
       </div>}
       <div className="connection-manager-note">
         <ShieldCheck size={15} />
-        <span>Relatch never asks for seed phrases or private keys. The Companion keeps Parano1d RPC on loopback and exposes only Relatch's restricted API.</span>
+        <span>Relatch never asks for seed phrases or private keys. The Companion keeps Parano1d RPC on loopback and exposes only Relatch's restricted API. Remote tokens are sent only to the selected HTTPS endpoint.</span>
       </div>
       <div className="warning-note connection-public-service-note">
         <Globe2 size={15} />
