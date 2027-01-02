@@ -1,4 +1,5 @@
 import http from "node:http";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { createBridgeServer } from "./server.mjs";
 
@@ -57,6 +58,7 @@ async function readBody(request, maxBytes = MAX_BODY_BYTES) {
 
 export function createPublicApiServer({
   bridgeUrl = DEFAULT_BRIDGE_URL,
+  apiToken = process.env.RELATCH_PUBLIC_API_TOKEN ?? "",
   fetchImpl = fetch,
   now = Date.now,
   requestsPerWindow = DEFAULT_REQUESTS_PER_WINDOW,
@@ -81,6 +83,10 @@ export function createPublicApiServer({
   ) {
     throw new Error("Public API rate and concurrency limits must be positive whole numbers.");
   }
+  if (typeof apiToken !== "string" || (apiToken && (apiToken.length < 32 || apiToken.length > 512 || /[\x00-\x1f\x7f]/.test(apiToken)))) {
+    throw new Error("RELATCH_PUBLIC_API_TOKEN must be empty or 32-512 characters without control characters.");
+  }
+  const expectedTokenDigest = apiToken ? createHash("sha256").update(apiToken, "utf8").digest() : null;
 
   let windowStart = now();
   let requestCount = 0;
@@ -98,7 +104,7 @@ export function createPublicApiServer({
       response.writeHead(204, {
         "Access-Control-Allow-Origin": "*",
         "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-        "Access-Control-Allow-Headers": "Content-Type",
+        "Access-Control-Allow-Headers": "Content-Type, Authorization",
         "Access-Control-Max-Age": "600",
         Vary: "Origin",
       });
@@ -112,6 +118,15 @@ export function createPublicApiServer({
       return sendJson(response, knownPath ? 405 : 404, {
         error: knownPath ? "Method not allowed for this public route." : "This route is not exposed by the public API.",
       });
+    }
+
+    if (expectedTokenDigest) {
+      const authorization = request.headers.authorization ?? "";
+      const suppliedToken = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
+      const suppliedDigest = createHash("sha256").update(suppliedToken, "utf8").digest();
+      if (!timingSafeEqual(expectedTokenDigest, suppliedDigest)) {
+        return sendJson(response, 401, { error: "This Relatch endpoint requires a valid operator access token." });
+      }
     }
 
     const timestamp = now();
