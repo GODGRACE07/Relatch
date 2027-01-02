@@ -42,6 +42,7 @@ export interface VaultSearchResult {
 
 const BRIDGE_STORAGE_KEY = "relatch.connection.base.v1";
 const BRIDGE_TOKEN_SESSION_KEY = "relatch.connection.token.v1";
+const BRIDGE_TOKEN_ORIGIN_SESSION_KEY = "relatch.connection.token-origin.v1";
 const FALLBACK_LOCAL_BRIDGE = "http://127.0.0.1:8787";
 const ENV_BRIDGE_BASE = (import.meta.env.VITE_RELATCH_BRIDGE_URL ?? "").trim();
 
@@ -49,10 +50,18 @@ function isLoopbackHost(hostname: string): boolean {
   return new Set(["localhost", "127.0.0.1", "[::1]"]).has(hostname.toLowerCase());
 }
 
-function initialBridgeToken(): string {
+function initialBridgeToken(base: string): string {
   if (typeof window === "undefined") return "";
-  try { return window.sessionStorage.getItem(BRIDGE_TOKEN_SESSION_KEY) ?? ""; }
-  catch { return ""; }
+  try {
+    const token = window.sessionStorage.getItem(BRIDGE_TOKEN_SESSION_KEY) ?? "";
+    const boundOrigin = window.sessionStorage.getItem(BRIDGE_TOKEN_ORIGIN_SESSION_KEY) ?? "";
+    if (!token || !isRemoteHttpsEndpoint(base) || boundOrigin !== base) {
+      window.sessionStorage.removeItem(BRIDGE_TOKEN_SESSION_KEY);
+      window.sessionStorage.removeItem(BRIDGE_TOKEN_ORIGIN_SESSION_KEY);
+      return "";
+    }
+    return token;
+  } catch { return ""; }
 }
 
 function isRemoteHttpsEndpoint(base: string): boolean {
@@ -114,7 +123,7 @@ function isPublicEndpoint(base: string): boolean {
 }
 
 let BRIDGE_BASE = initialBridgeBase();
-let BRIDGE_TOKEN = initialBridgeToken();
+let BRIDGE_TOKEN = initialBridgeToken(BRIDGE_BASE);
 export let IS_PUBLIC_BRIDGE_MODE = isPublicEndpoint(BRIDGE_BASE);
 
 function setActiveBridgeBase(base: string): void {
@@ -138,8 +147,13 @@ export function saveBridgeToken(raw: string): string {
   }
   if (typeof window === "undefined") throw new Error("Connection settings are available in the browser only.");
   try {
-    if (token) window.sessionStorage.setItem(BRIDGE_TOKEN_SESSION_KEY, token);
-    else window.sessionStorage.removeItem(BRIDGE_TOKEN_SESSION_KEY);
+    if (token && isRemoteHttpsEndpoint(BRIDGE_BASE)) {
+      window.sessionStorage.setItem(BRIDGE_TOKEN_SESSION_KEY, token);
+      window.sessionStorage.setItem(BRIDGE_TOKEN_ORIGIN_SESSION_KEY, BRIDGE_BASE);
+    } else {
+      window.sessionStorage.removeItem(BRIDGE_TOKEN_SESSION_KEY);
+      window.sessionStorage.removeItem(BRIDGE_TOKEN_ORIGIN_SESSION_KEY);
+    }
   } catch {
     throw new Error("Your browser could not save the access token for this tab.");
   }
@@ -162,6 +176,13 @@ export function saveBridgeBaseUrl(raw: string): string {
   } catch {
     throw new Error("Your browser could not save this connection. Check its site storage permissions.");
   }
+  if (normalized !== BRIDGE_BASE) {
+    try {
+      window.sessionStorage.removeItem(BRIDGE_TOKEN_SESSION_KEY);
+      window.sessionStorage.removeItem(BRIDGE_TOKEN_ORIGIN_SESSION_KEY);
+    } catch { /* in-memory token is still cleared */ }
+    BRIDGE_TOKEN = "";
+  }
   setActiveBridgeBase(normalized);
   return normalized;
 }
@@ -171,7 +192,12 @@ export function resetBridgeBaseUrl(): string {
     try { window.localStorage.removeItem(BRIDGE_STORAGE_KEY); } catch { /* in-memory reset still works */ }
   }
   const base = getDefaultBridgeBaseUrl();
-  try { if (typeof window !== "undefined") window.sessionStorage.removeItem(BRIDGE_TOKEN_SESSION_KEY); } catch { /* in-memory reset still works */ }
+  try {
+    if (typeof window !== "undefined") {
+      window.sessionStorage.removeItem(BRIDGE_TOKEN_SESSION_KEY);
+      window.sessionStorage.removeItem(BRIDGE_TOKEN_ORIGIN_SESSION_KEY);
+    }
+  } catch { /* in-memory reset still works */ }
   BRIDGE_TOKEN = "";
   setActiveBridgeBase(base);
   return base;
