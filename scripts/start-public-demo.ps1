@@ -73,7 +73,7 @@ try {
         }
         try {
             $lastHealth = Invoke-RestMethod -Uri "http://127.0.0.1:8790/api/health" -Method Get -TimeoutSec 4
-            if ($lastHealth.connected -eq $true -and $lastHealth.node.synced -eq $true) {
+            if ($lastHealth.connected -eq $true -and $lastHealth.node.synced -eq $true -and $lastHealth.node.abiVersion -eq 3) {
                 $ready = $true
                 break
             }
@@ -86,7 +86,7 @@ try {
     if (-not $ready) {
         $detail = "The Parano1d node must be online and report synced=true."
         if ($lastHealth -and $lastHealth.node) {
-            $detail = "Node connected=$($lastHealth.connected), synced=$($lastHealth.node.synced), stage=$($lastHealth.node.syncStage)."
+            $detail = "Node connected=$($lastHealth.connected), ABI=$($lastHealth.node.abiVersion), synced=$($lastHealth.node.synced), stage=$($lastHealth.node.syncStage). The public demo requires a synchronized ABI 3 node."
         }
         throw "Relatch public API did not become ready. $detail"
     }
