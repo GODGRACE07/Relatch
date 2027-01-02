@@ -1,7 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { assertNodeSynced, makeRange, normalizeRpcNumbers, parseU64, validateSearchInput, validateSharedContractFile, createBridgeServer } from "./server.mjs";
+import { assertNodeSynced, makeRange, normalizeRpcNumbers, parseU64, validateSearchInput, validateSharedContractFile, createBridgeServer, resolveAllowedOrigins } from "./server.mjs";
 import { isLosslessNumber, parse as parseLosslessJson } from "lossless-json";
+
+test("explicit Companion origins replace development defaults and are deduplicated", () => {
+  assert.deepEqual(resolveAllowedOrigins(["https://relatch.pages.dev"]), ["https://relatch.pages.dev"]);
+  assert.deepEqual(resolveAllowedOrigins(["https://relatch.pages.dev", "https://relatch.pages.dev"]), ["https://relatch.pages.dev"]);
+  assert.deepEqual(resolveAllowedOrigins([]), ["http://127.0.0.1:5173", "http://localhost:5173"]);
+  assert.throws(() => resolveAllowedOrigins([""]), /non-empty exact origins/);
+});
 
 test("parses canonical u64 values losslessly", () => {
   assert.equal(parseU64("18446744073709551615", "value"), (1n << 64n) - 1n);
