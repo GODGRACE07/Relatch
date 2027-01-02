@@ -43,7 +43,7 @@ The live-node integration harness has since been extended to test all six templa
 
 ## Latest automated verification
 
-GitHub Actions run #188 passed for commit 48918bf52c4db6c36ca3590ef5838afe6b577825. It completed the production dependency audit, TypeScript check, application and bridge unit tests (including the new public gateway tests), production build, source and deploy-ready ZIP packaging, and Windows PowerShell 5.1 helper parsing. The public-mode frontend and one-command launcher were typechecked/built and parsed. The later Tailscale public-port correction and documentation updates are subsequent commits and must pass their own CI run before release.
+GitHub Actions run #193 passed for commit 3533afa9a535bd66a5bbfce5a30036e92fb5e864. It completed the production dependency audit, TypeScript check, application and bridge unit tests (including the public gateway tests), production build, source and deploy-ready ZIP packaging, and Windows PowerShell 5.1 helper parsing. The corrected Funnel public-port command and updated public-access documentation are included in this passing run.
 
 ## Remaining release checks
 
