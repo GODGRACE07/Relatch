@@ -88,7 +88,7 @@ export function searchVaultCandidates(input: VaultSearchRequest): Promise<VaultS
   return requestJson<VaultSearchResult>("/api/recover/vault", {
     method: "POST",
     body: JSON.stringify(input),
-  });
+  }, 120_000);
 }
 
 export function fetchObjectInstances(openingHex: string, fromSlot = 0, limit = 64): Promise<{
