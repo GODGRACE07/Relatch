@@ -15,6 +15,7 @@ type Props = { onConnected: (health: BridgeHealth) => void };
 
 export default function ConnectionManager({ onConnected }: Props) {
   const [endpoint, setEndpoint] = useState(getBridgeBaseUrl());
+  const [tokenEndpoint, setTokenEndpoint] = useState(getBridgeBaseUrl());
   const [accessToken, setAccessToken] = useState(getBridgeToken());
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -39,6 +40,7 @@ export default function ConnectionManager({ onConnected }: Props) {
       saveBridgeToken(token);
       setAccessToken(token);
       setEndpoint(normalized);
+      setTokenEndpoint(normalized);
       setLastHealth(health);
       onConnected(health);
       setMessage(health.node.synced
@@ -54,6 +56,7 @@ export default function ConnectionManager({ onConnected }: Props) {
   const useLocal = () => {
     const local = "http://127.0.0.1:8787";
     setEndpoint(local);
+    setTokenEndpoint(local);
     setAccessToken("");
     void connect(local, "");
   };
@@ -61,6 +64,7 @@ export default function ConnectionManager({ onConnected }: Props) {
   const reset = () => {
     const value = resetBridgeBaseUrl();
     setEndpoint(value);
+    setTokenEndpoint(value);
     setAccessToken("");
     setLastHealth(null);
     setError("");
@@ -87,7 +91,20 @@ export default function ConnectionManager({ onConnected }: Props) {
         <input
           type="url"
           value={endpoint}
-          onChange={(event) => setEndpoint(event.target.value)}
+          onChange={(event) => {
+            const next = event.target.value;
+            try {
+              const previousOrigin = normalizeBridgeBaseUrl(tokenEndpoint);
+              const nextOrigin = normalizeBridgeBaseUrl(next);
+              if (previousOrigin !== nextOrigin) {
+                setAccessToken("");
+                setTokenEndpoint(nextOrigin);
+              }
+            } catch {
+              // Keep the token tied to its last confirmed endpoint while the user edits.
+            }
+            setEndpoint(next);
+          }}
           placeholder="https://your-relatch-endpoint.example"
           autoComplete="url"
           spellCheck={false}
