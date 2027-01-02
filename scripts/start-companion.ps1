@@ -50,9 +50,9 @@ if (-not (Test-Path -LiteralPath $dependency)) {
     Write-Host "Installing Relatch dependencies..."
     Push-Location $root
     try {
-        & $npmCommand.Source ci
+        & $npmCommand.Source install
         if ($LASTEXITCODE -ne 0) {
-            throw "npm ci failed with exit code $LASTEXITCODE."
+            throw "npm install failed with exit code $LASTEXITCODE."
         }
     }
     finally {
