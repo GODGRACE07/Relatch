@@ -8,6 +8,13 @@ const DEFAULT_ORIGINS = ["http://127.0.0.1:5173", "http://localhost:5173"];
 const MAX_JSON_BODY = 64 * 1024;
 const MAX_RECEIPT_HEX = 2_221_248; // 1,110,624 decoded bytes per Parano1d contract API.
 
+export function resolveAllowedOrigins(configuredOrigins = []) {
+  if (!Array.isArray(configuredOrigins) || configuredOrigins.some((origin) => typeof origin !== "string" || !origin)) {
+    throw new Error("Configured browser origins must be a list of non-empty exact origins.");
+  }
+  return configuredOrigins.length ? [...new Set(configuredOrigins)] : DEFAULT_ORIGINS;
+}
+
 export function assertNodeSynced(status) {
   if (status?.synced !== true) {
     throw Object.assign(
@@ -724,7 +731,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     });
   const server = createBridgeServer({
     rpcUrl,
-    allowedOrigins: [...new Set([...DEFAULT_ORIGINS, ...configuredOrigins])],
+    allowedOrigins: resolveAllowedOrigins(configuredOrigins),
   });
   server.listen(8787, "127.0.0.1", () => {
     process.stdout.write("Relatch bridge listening on 127.0.0.1:8787 (loopback only).\n");
