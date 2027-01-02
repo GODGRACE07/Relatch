@@ -8,10 +8,11 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview --host 127.0.0.1",
     "typecheck": "tsc -b --pretty",
-    "test": "vitest run && node --test bridge/server.test.mjs && node --check scripts/test-live-node.mjs",
+    "test": "vitest run && node --test bridge/server.test.mjs bridge/public-server.test.mjs && node --check scripts/test-live-node.mjs && node --check bridge/public-server.mjs",
     "test:watch": "vitest",
-    "test:bridge": "node --test bridge/server.test.mjs",
+    "test:bridge": "node --test bridge/server.test.mjs bridge/public-server.test.mjs",
     "bridge": "node bridge/server.mjs",
+    "public:api": "node bridge/public-server.mjs",
     "start": "node scripts/start.mjs",
     "integration:node": "node scripts/test-live-node.mjs",
     "deploy:pages": "npm run build && npx wrangler pages deploy dist --project-name relatch"
