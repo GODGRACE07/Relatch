@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { ArrowRight, Check, CircleAlert, Search } from "lucide-react";
-import { searchTemplateCandidates, type TemplateRecoveryResult } from "../lib/bridge";
+import { searchTemplateCandidates, type TemplateRecoveryResult, IS_PUBLIC_BRIDGE_MODE } from "../lib/bridge";
 
 type TemplateKind = "timelocked_vault" | "refundable_payment" | "allowance_wallet" | "period_budget_wallet" | "recurring_payment" | "tranche_vesting";
 type Field = { key: string; label: string; address?: boolean; optional?: boolean };
@@ -58,12 +58,12 @@ export default function TemplateRecoveryPanel({ connected, onFound }: { connecte
       setResult(response);
 
     } catch (e) {
-      setError(e instanceof Error ? e.message : "The local node search failed.");
+      setError(e instanceof Error ? e.message : IS_PUBLIC_BRIDGE_MODE ? "The shared Parano1d service search failed." : "The local node search failed.");
     } finally { setBusy(false); }
   };
   return <div className="panel receipt-verify-panel template-recovery-panel">
     <div className="panel-head"><div><span className="section-kicker">ALL OFFICIAL TEMPLATES</span><h3>Recover any supported contract</h3></div><span className="mini-tag">MAX 128 CANDIDATES</span></div>
-    <p className="result-note">Enter the public terms you know. Mark only uncertain numeric fields as ranges. Relatch reconstructs candidates through the official local Parano1d constructor and accepts only an exact address match.</p>
+    <p className="result-note">Enter the public terms you know. Mark only uncertain numeric fields as ranges. Relatch reconstructs candidates through {IS_PUBLIC_BRIDGE_MODE ? "the shared synchronized Parano1d node" : "the official local Parano1d constructor"} and accepts only an exact address match.</p>
     <label className="field-block"><span>Contract template</span><select value={kind} onChange={e => changeKind(e.target.value as TemplateKind)}>{kinds.map(value => <option key={value} value={value}>{schemas[value].label}</option>)}</select></label>
     <label className="field-block"><span>Target contract address</span><input value={targetAddress} onChange={e => setTargetAddress(e.target.value)} placeholder="o1…" spellCheck={false} /></label>
     <div className="field-row template-field-grid">
@@ -78,7 +78,7 @@ export default function TemplateRecoveryPanel({ connected, onFound }: { connecte
       </div>)}
     </div>
     <div className="form-footer"><span>{rangeCount} numeric range(s) · no private keys</span><button className="btn-primary" onClick={run} disabled={!connected || busy}><Search size={15} /> {busy ? "Searching…" : "Search official constructor"} <ArrowRight size={15} /></button></div>
-    {!connected && <div className="warning-note">Connect the local Parano1d bridge before running recovery.</div>}
+    {!connected && <div className="warning-note">{IS_PUBLIC_BRIDGE_MODE ? "The shared judge API is unavailable. The node host must be online and synchronized." : "Connect the local Parano1d bridge before running recovery."}</div>}
     {error && <div className="error-box"><div><CircleAlert size={14} />{error}</div></div>}
     {result && <div className={result.matches.length ? "validation-result valid" : "validation-result invalid"}>{result.matches.length ? <Check size={15} /> : <CircleAlert size={15} />}<span>{result.note}<br />{result.checkedCandidates} candidate(s) checked.</span></div>}
     {result?.matches[0] && <div className="match-row"><div><span>EXACT OFFICIAL CONSTRUCTOR MATCH</span><strong>{result.matches[0].address}</strong><code>{result.matches[0].opening_hex.slice(0, 44)}…</code></div><button className="btn-primary" onClick={() => onFound(result.matches[0].opening_hex, result.matches[0].address)}>Inspect opening <ArrowRight size={14} /></button></div>}
