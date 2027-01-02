@@ -18,7 +18,11 @@ The browser accepts only:
 - HTTPS origins for remote hosts.
 - HTTP origins for loopback hosts only.
 
-It rejects URL credentials, query strings, fragments, and non-root paths. Do not pass secrets in endpoint URLs. This is not authentication: endpoint operators are responsible for access control, rate limiting and protecting the API.
+It rejects URL credentials, query strings, fragments, and non-root paths. Do not pass secrets in endpoint URLs.
+
+A private remote operator endpoint can use optional bearer-token authentication. The Connection Manager sends the token in an `Authorization: Bearer` header only to the selected HTTPS origin. It stores the token in this browser tab's `sessionStorage`, not `localStorage`, the URL or the Vite build. Closing the tab clears the stored token. Leave it blank for an intentionally public endpoint. This shared token is an access gate, not per-user identity or a substitute for rate limiting and monitoring.
+
+Enable the server-side gate by setting `RELATCH_PUBLIC_API_TOKEN` on the API host to a random value of 32–512 characters. Never prefix it with `VITE_` or commit a real secret. The gateway compares token digests using a constant-time comparison and permits the Authorization header in CORS preflight.
 
 ## Browser storage and privacy
 
