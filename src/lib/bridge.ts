@@ -42,9 +42,9 @@ export interface VaultSearchResult {
 
 const BRIDGE_BASE = (import.meta.env.VITE_RELATCH_BRIDGE_URL ?? "").replace(/\/+$/, "");
 
-async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+async function requestJson<T>(path: string, init?: RequestInit, timeoutMs = 15_000): Promise<T> {
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 15_000);
+  const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(`${BRIDGE_BASE}${path}`, {
       ...init,
@@ -81,7 +81,7 @@ export function searchTemplateCandidates(input: TemplateRecoveryRequest): Promis
   return requestJson<TemplateRecoveryResult>("/api/recover/template", {
     method: "POST",
     body: JSON.stringify(input),
-  });
+  }, 120_000);
 }
 
 export function searchVaultCandidates(input: VaultSearchRequest): Promise<VaultSearchResult> {
@@ -130,7 +130,7 @@ export function searchRefundablePaymentCandidates(input: RefundablePaymentSearch
   return requestJson<RefundablePaymentSearchResult>("/api/recover/payment", {
     method: "POST",
     body: JSON.stringify(input),
-  });
+  }, 120_000);
 }
 
 export interface RestoredOpening {
