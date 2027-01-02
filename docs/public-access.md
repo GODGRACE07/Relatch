@@ -16,7 +16,15 @@ Requirements: Parano1d Core v2.1+ (ABI 3), Node.js 20+, the Relatch repository a
 
 1. Start the Parano1d node locally. Keep its RPC bound to `127.0.0.1:9601`.
 2. Open PowerShell in the Relatch repository.
-3. Set the exact origin of the hosted website (no path or trailing slash) and start the bridge:
+3. Set the exact origin of the hosted website (no path or trailing slash) and start the Companion with the Windows PowerShell 5.1 helper:
+
+```powershell
+.\scripts\start-companion.ps1 -WebsiteOrigin "https://<your-relatch-pages-domain>"
+```
+
+The helper checks the local node's contract ABI, warns if the node is not synchronized, installs dependencies if needed, restricts CORS to the exact website origin, and starts the loopback-only bridge. It does not start or expose the node itself.
+
+For a manual launch, use:
 
 ```powershell
 $env:PARANO1D_RPC_URL = "http://127.0.0.1:9601"
