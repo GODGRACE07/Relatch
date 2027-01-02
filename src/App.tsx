@@ -175,7 +175,7 @@ function App() {
     fetchBridgeHealth()
       .then((health) => { if (active) setBridgeHealth(health); })
       .catch(() => {
-        if (active) setBridgeHealth({ connected: false, node: null, message: "Local bridge unavailable." });
+        if (active) setBridgeHealth({ connected: false, node: null, message: IS_PUBLIC_BRIDGE_MODE ? "Shared public API unavailable." : "Local bridge unavailable." });
       });
     return () => { active = false; };
   }, []);
@@ -803,7 +803,7 @@ function App() {
             <PageIntro kicker="RECOVERY WORKSPACE" title={<>Reconstruct with<br /><em>known constraints.</em></>} desc={IS_PUBLIC_BRIDGE_MODE ? "Enter the public parameters you already know and the target contract address. Relatch searches a bounded candidate set through the shared synchronized Parano1d node." : "Enter the public parameters you already know and the target contract address. Relatch searches a bounded candidate set through the official local constructor."} />
             <div className="two-column recover-layout">
               <div className="panel form-panel">
-                <div className="panel-head"><div><span className="section-kicker">STEP 01 / PARAMETERS</span><h3>Contract details</h3></div><span className="mini-tag">LOCAL ONLY</span></div>
+                <div className="panel-head"><div><span className="section-kicker">STEP 01 / PARAMETERS</span><h3>Contract details</h3></div><span className="mini-tag">{IS_PUBLIC_BRIDGE_MODE ? "SHARED NODE" : "LOCAL NODE"}</span></div>
                 <label className="field-label">Contract template <span>SUPPORTED</span></label>
                 <div className="template-card selected"><div className="template-icon"><LockKeyhole size={18} /></div><div><strong>Timelocked vault</strong><span>Owner · Unlock height · Maximum fee</span></div><Check size={17} className="selected-check" /></div>
                 <div className="field-block"><label htmlFor="owner">Known public owner address</label><input id="owner" value={owner} onChange={(e) => setOwner(e.target.value)} placeholder="o1…" autoComplete="off" spellCheck={false} /><small>Public contract parameter only. Never enter a private key or seed phrase.</small></div>
@@ -824,7 +824,7 @@ function App() {
               <div className="panel guide-panel">
                 <div className="guide-symbol"><Search size={21} /></div><span className="section-kicker">WHAT HAPPENS NEXT</span><h3>Bounded means<br />no blind guessing.</h3><p>Relatch uses only parameters you can support. When connected, {IS_PUBLIC_BRIDGE_MODE ? "the shared synchronized node" : "your local node"} runs the official constructor for each bounded parameter combination and compares the derived address.</p>
                 <div className="guide-list"><div><span>01</span> Validate known public values</div><div><span>02</span> Prepare a traceable local draft</div><div><span>03</span> Connect the official protocol engine</div></div>
-                <div className="warning-note"><CircleAlert size={15} /> The node derives candidate opening bytes locally. Matching an address is separate from checking live funded instances.</div>
+                <div className="warning-note"><CircleAlert size={15} /> The connected protocol node derives candidate opening bytes. Matching an address is separate from checking live funded instances.</div>
               </div>
             </div>
             <div className="panel form-panel">
