@@ -51,40 +51,29 @@ npm run integration:node
 
 For the live-node and official GUI wallet check, follow [docs/live-node-verification.md](docs/live-node-verification.md). See [docs/architecture.md](docs/architecture.md), [docs/security.md](docs/security.md), and [docs/parano1d-integration.md](docs/parano1d-integration.md).
 
-## Deployment
+## Deployment and public judge access
 
-Relatch has two deliberately separate parts:
+Relatch has two operating modes:
 
-- The React frontend can be published as a static Cloudflare Pages site.
-- The Parano1d JSON-RPC bridge must remain on the user's own computer and binds only to `127.0.0.1:8787`. It connects to the local node at `127.0.0.1:9601`. Do not deploy the bridge or expose the node RPC publicly.
+- **Public judge mode:** The React frontend is hosted as a free Render Static Site and calls a restricted HTTPS API gateway backed by a synchronized Parano1d node.
+- **Local wallet mode:** A user runs Relatch and the private bridge on the same computer as their own Parano1d node to access wallet-local restore, journals and shared-file import.
 
-For the most reliable first deployment, connect the public GitHub repository to Cloudflare Pages in the Cloudflare dashboard and set:
+The node RPC stays on `127.0.0.1:9601), and the private bridge stays on `127.0.0.1:8787). Do not expose either port publicly. The public gateway on `127.0.0.1:8790` forwards only allow-listed stateless construction, current-chain read, opening-validation and receipt-verification routes. It explicitly excludes wallet imports, local wallet history, spending, funding, transaction submission and node administration.
 
-- Build command: `npm run build`
-- Build output directory: `dist`
-- Build environment variable: `VITE_RELATCH_BRIDGE_URL=http://127.0.0.1:8787`
+For the zero-cost judge setup, see [docs/public-access.md](docs/public-access.md). In summary:
 
-Alternatively, authenticate Wrangler with your Cloudflare account and run:
+1. Publish the frontend as a Render Static Site with build command `npm run build` and publish directory `dist`.
+2. On the computer running the synchronized Parano1d node, start `npm run public:api`.
+3. Expose only the gateway with `tailscale funnel 8790`.
+4. Set Render's `VITE_RELATCH_BRIDGE_URL` to the HTTPS Funnel URL and redeploy.
 
-```powershell
-$env:VITE_RELATCH_BRIDGE_URL = "http://127.0.0.1:8787"
-npm run deploy:pages
-```
+The public gateway has global request limits and a recovery-search concurrency limit. Tailscale Funnel is free but beta, and the node computer must remain powered on, connected and synchronized. This makes a shareable hackathon judge environment, not a guaranteed 24/7 production service. Wallet-local actions remain available through each user's own local installation.
 
-Wrangler's current native Windows support requires Windows 11. If this laptop is on Windows 10, use the Cloudflare dashboard/GitHub integration or deploy from a Linux GitHub Actions runner instead.
-
-After the first Pages deployment, copy its exact HTTPS origin (for example, `https://relatch.pages.dev`). On the computer running the local bridge, set that origin in the private environment before starting the bridge:
-
-```powershell
-$env:RELATCH_ALLOWED_ORIGINS = "https://relatch.pages.dev"
-npm run bridge
-```
-
-Keep the bridge and Parano1d node running locally. The hosted frontend must be allowed by the browser to access loopback services; browser local-network permissions and mixed-content policies can vary. If the browser blocks that connection, use the fully local workflow instead:
+For fully local development, run:
 
 ```powershell
 npm install
 npm run start
 ```
 
-Then open `http://127.0.0.1:5173`. This local workflow is the reference deployment and does not depend on browser cross-origin loopback access. Cloudflare Pages publishes only the frontend; it does not make your local node available to other people.
+Then open `http://127.0.0.1:5173`. See [docs/security.md](docs/security.md), [docs/parano1d-integration.md](docs/parano1d-integration.md), and [docs/live-node-verification.md](docs/live-node-verification.md) for protocol and verification details.
