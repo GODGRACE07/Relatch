@@ -30,14 +30,20 @@ The static site uses Cloudflare Pages Free static asset hosting. Do not add Page
 Requirements: Parano1d Core v2.1+ (ABI 3), Node.js 20+, the Relatch repository and a synchronized local node.
 
 1. Start the Parano1d node locally. Keep its RPC bound to `127.0.0.1:9601`.
-2. Open PowerShell in the Relatch repository.
-3. Set the exact origin of the hosted website (no path or trailing slash) and start the Companion with the Windows PowerShell 5.1 helper:
+2. Clone the Relatch repository on the same machine and install dependencies with `npm install`.
+3. Start the cross-platform Companion with the exact HTTPS origin of the hosted website (no path or trailing slash):
+
+```bash
+npm run companion -- --origin=https://<your-relatch-pages-domain>
+```
+
+The Companion checks the local node's ABI 3 protocol and synchronization status, binds the bridge only to loopback, and allows only the exact supplied HTTPS website origin. It does not start or expose the node itself. This command works on Windows, macOS and Linux with Node.js 20 or newer.
+
+For Windows PowerShell 5.1, the convenience helper remains available:
 
 ```powershell
 .\scripts\start-companion.ps1 -WebsiteOrigin "https://<your-relatch-pages-domain>"
 ```
-
-The helper checks the local node's contract ABI, warns if the node is not synchronized, installs dependencies if needed, restricts CORS to the exact website origin, and starts the loopback-only bridge. It does not start or expose the node itself.
 
 For a manual launch, use:
 
