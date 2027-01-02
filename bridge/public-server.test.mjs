@@ -50,6 +50,39 @@ test("public gateway forwards an allow-listed health request with wildcard CORS"
   });
 });
 
+test("optional bearer authentication protects a remote operator endpoint", async () => {
+  const token = "relatch-test-token-with-at-least-32-characters";
+  let calls = 0;
+  const server = createPublicApiServer({
+    apiToken: token,
+    fetchImpl: async () => {
+      calls += 1;
+      return new Response(JSON.stringify({ connected: true }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    },
+  });
+
+  await withServer(server, async (baseUrl) => {
+    assert.equal((await fetch(`${baseUrl}/api/health`)).status, 401);
+    const incorrect = await fetch(`${baseUrl}/api/health`, {
+      headers: { Authorization: "Bearer incorrect-token-that-is-long-enough-to-test" },
+    });
+    assert.equal(incorrect.status, 401);
+    const accepted = await fetch(`${baseUrl}/api/health`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(accepted.status, 200);
+    assert.deepEqual(await accepted.json(), { connected: true });
+    assert.equal(calls, 1);
+  });
+});
+
+test("public gateway rejects weak configured bearer tokens", () => {
+  assert.throws(() => createPublicApiServer({ apiToken: "short" }), /32-512 characters/);
+});
+
 test("private wallet and mutating routes are never forwarded", async () => {
   let calls = 0;
   const server = createPublicApiServer({
@@ -108,6 +141,7 @@ test("preflight requests do not call the private bridge", async () => {
     assert.equal(response.status, 204);
     assert.equal(response.headers.get("access-control-allow-origin"), "*");
     assert.equal(response.headers.get("access-control-allow-methods"), "GET, POST, OPTIONS");
+    assert.match(response.headers.get("access-control-allow-headers") ?? "", /Authorization/i);
     assert.equal(calls, 0);
   });
 });
